@@ -74,7 +74,21 @@ function check(name, cond) {
   const buildCost = p.mods.reduce((s, m) => s + m.def.price, 0);
   check(`build de départ chiffré exactement (${buildCost} $)`, Math.abs(buildCost - p.value) < 0.01);
   check('agrégats : 1 cœur, 2 moteurs, 300 UF, POUSSÉE > 0 (les moteurs poussent)', p.cores === 1 && p.engines === 2 && p.ufCap === 300 && p.thrust > 0);
+  /* LE CŒUR NE POUSSE JAMAIS : un vaisseau cœeurs+réservoirs sans moteur reste immobile */
+  const pCore = new SG.Ship({ isPlayer: true });
+  pCore.place(core, 19, 18); pCore.place(tank, 19, 20);
+  check('cœur seul (sans moteur) : poussée NULLE, aucun jet, il ne bouge pas', pCore.thrust === 0 && pCore.thrustVec.x === 0 && pCore.thrustVec.y === 0 && pCore.engines === 0);
   check('équilibre moteur : bras de couple ≈ 0 (moteurs symétriques, Newton)', Math.abs(p.torqueArmY) < 0.01);
+  /* ORIENTATION des moteurs : rot change la direction de poussée (échappement opposé, Newton) */
+  const pRot = new SG.Ship({ isPlayer: true });
+  const coreRot = SG.MODULES.find((m) => m.cat === 'core' && m.tier === 0 && m.size[0] === 1);
+  pRot.place(coreRot, 19, 18);
+  pRot.place(engine, 18, 19, 0);
+  check('moteur rot 0 : poussée vers l’avant (+x)', pRot.thrustVec.x > 0 && Math.abs(pRot.thrustVec.y) < 0.01);
+  pRot.removeAt(18, 19); pRot.place(engine, 18, 19, 3); // échappement vers le bas → poussée vers le haut
+  check('moteur rot 3 (échappement bas) : poussée vers le haut (−y)', pRot.thrustVec.y < 0 && Math.abs(pRot.thrustVec.x) < 0.01);
+  check('moteur désaxé orienté : couple ≠ 0 (pivotera en poussant)', Math.abs(pRot.torqueArmY) > 0.5);
+  pRot.removeAt(18, 19);
   check('énergie : 2 moteurs (28 W) alimentés à 100 % par le cœur T0 (60 W)', p.powerRatio === 1 && p.wDemand === 28 && p.wSupply === 60 && p.thrust === 28);
   // surcharge : 3 moteurs de plus (70 W demandés pour 60 W produits) → dératement proportionnel
   for (const [x, y] of [[17, 19], [17, 18], [22, 19]]) p.place(engine, x, y);
