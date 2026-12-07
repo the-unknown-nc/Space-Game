@@ -1,0 +1,302 @@
+/* ship.js — le vaisseau : grille de modules, agrégats, dégâts couche par couche,
+   perçage de coque, explosions de réservoirs, cœurs = point faible, siphon, physique.
+   SPEC §3 (construction), §5 (combat), §6 (mort). */
+(function () {
+  const SG = (typeof window !== 'undefined') ? (window.SG = window.SG || {}) : (global.SG = global.SG || {});
+
+  let SHIP_SEQ = 1;
+
+  class Ship {
+    constructor(o) {
+      o = o || {};
+      this.id = SHIP_SEQ++;
+      this.isPlayer = !!o.isPlayer;
+      this.role = o.role || null;           // merchant | pirate | hunter | explorer | hauler | brawler
+      this.name = o.name || (this.isPlayer ? 'Vous' : this.role);
+      this.x = o.x || 0; this.y = o.y || 0;
+      this.angle = o.angle || 0;
+      this.vx = 0; this.vy = 0; this.av = 0;
+
+      this.W = SG.CONFIG.GRID; this.H = SG.CONFIG.GRID;
+      this.occ = new Int16Array(this.W * this.H).fill(-1); // index dans this.mods, -1 = vide
+      this.mods = [];
+      this.initialMods = 0;
+
+      this.fuel = { pool: 0, hot: 0 };      // UF légitime / UF volée ("chaude")
+      this.spill = 0;                       // fuel répandu par réservoirs détruits : siphonable
+      this.grudgePlayer = false;
+      this.target = null;
+
+      this.dead = false; this.wreckTimer = 0;
+      this.shieldPool = 0; this.shieldBrokenT = 0;
+      this.thrusting = false;
+      this.recompute();
+    }
+
+    /* ---------- construction (workshop) ---------- */
+    key(gx, gy) { return gy * this.W + gx; }
+
+    canPlace(def, gx, gy) {
+      const [w, h] = def.size;
+      if (gx < 0 || gy < 0 || gx + w > this.W || gy + h > this.H) return false;
+      let touches = false;
+      for (let y = gy; y < gy + h; y++) for (let x = gx; x < gx + w; x++) {
+        if (this.occ[this.key(x, y)] >= 0) return false; // pas de chevauchement
+        if (this.occ[this.key(Math.max(0, x - 1), y)] >= 0 || this.occ[this.key(Math.min(this.W - 1, x + 1), y)] >= 0 ||
+            this.occ[this.key(x, Math.max(0, y - 1))] >= 0 || this.occ[this.key(x, Math.min(this.H - 1, y + 1))] >= 0) touches = true;
+      }
+      if (this.mods.length === 0) return def.cat === 'core'; // le premier module posé est un cœur
+      return touches;                                        // contiguïté ensuite
+    }
+
+    place(def, gx, gy) {
+      if (!this.canPlace(def, gx, gy)) return null;
+      const mod = { def, gx, gy, hp: def.hp };
+      const idx = this.mods.length;
+      this.mods.push(mod);
+      for (let y = gy; y < gy + def.size[1]; y++) for (let x = gx; x < gx + def.size[0]; x++) this.occ[this.key(x, y)] = idx;
+      this.recompute();
+      return mod;
+    }
+
+    removeAt(gx, gy) {
+      const idx = this.occ[this.key(gx, gy)];
+      if (idx < 0) return null;
+      const mod = this.mods[idx];
+      const def = mod.def;
+      for (let y = mod.gy; y < mod.gy + def.size[1]; y++) for (let x = mod.gx; x < mod.gx + def.size[0]; x++) this.occ[this.key(x, y)] = -1;
+      this.mods.splice(idx, 1);
+      for (let i = idx; i < this.mods.length; i++) { // re-indexer l'occupancy
+        const m = this.mods[i];
+        for (let y = m.gy; y < m.gy + m.def.size[1]; y++) for (let x = m.gx; x < m.gx + m.def.size[0]; x++) this.occ[this.key(x, y)] = i;
+      }
+      this.recompute();
+      return def; // l'appelateur rembourse 0.7 * def.price (revente -30 %, SPEC §4)
+    }
+
+    /* ---------- agrégats (recalculés à chaque changement) ---------- */
+    recompute() {
+      let mass = 0, thrust = 0, wBudget = 0, idleW = 0, ufCap = 0, cores = 0;
+      let shieldPool = 0, shieldRadius = 0, shieldRegen = 0, shieldBreak = 8;
+      let radarRange = SG.CONFIG.DETECT_BASE, siphonRate = 8, value = 0, tankFuelType = 1, guns = [];
+      for (const m of this.mods) {
+        const d = m.def, ex = d.extra || {};
+        mass += d.weight;
+        value += d.price;
+        if (d.cat === 'core') { thrust += ex.thrust; wBudget += ex.wGgen !== undefined ? ex.wGgen : ex.wGen; cores++; tankFuelType = Math.max(tankFuelType, ex.fuelType); }
+        if (d.cat === 'energy') wBudget += ex.wGen;
+        idleW += d.wIdle;
+        if (d.cat === 'tank') { ufCap += ex.cap; tankFuelType = Math.max(tankFuelType, 1); }
+        if (d.cat === 'shield') { shieldPool += ex.pool; shieldRadius = Math.max(shieldRadius, ex.radius); shieldRegen += ex.regen; shieldBreak = Math.min(shieldBreak, ex.breakTime); }
+        if (d.cat === 'radar') radarRange = Math.max(radarRange, SG.CONFIG.DETECT_BASE + ex.radarRange);
+        if (d.cat === 'siphon') siphonRate = Math.max(siphonRate, ex.siphonRate);
+        if (d.cat === 'gun') guns.push({ def: d, ox: m.gx + d.size[0] / 2 - this.W / 2, oy: m.gy + d.size[1] / 2 - this.H / 2, cd: 0, aim: this.angle });
+      }
+      this.mass = Math.max(1, mass);
+      this.thrust = thrust;
+      this.wBudget = wBudget;
+      this.idleW = idleW;
+      this.ufCap = ufCap;
+      this.cores = cores;
+      this.shieldMax = shieldPool;
+      if (this.shieldPool > this.shieldMax) this.shieldPool = this.shieldMax;
+      this.shieldRadius = shieldRadius;
+      this.shieldRegen = shieldRegen;
+      this.shieldBreakTime = shieldBreak;
+      this.radarRange = radarRange;
+      this.siphonRate = siphonRate;
+      this.tankFuelType = tankFuelType;   // le prix du fuel varie selon le réservoir (SPEC §4)
+      this.guns = guns;
+      this.value = value;
+      this.hasJammer = this.mods.some((m) => m.def.extra && m.def.extra.jammer);
+      const ratio = thrust / this.mass;
+      this.vmax = Math.min(SG.CONFIG.V_MAX, SG.CONFIG.THRUST_REF * Math.sqrt(Math.max(ratio, 0.001)));
+      this.accel = Math.min(80, SG.CONFIG.ACC_REF * Math.sqrt(Math.max(ratio, 0.001)));
+      this.power = thrust + this.guns.reduce((s, g) => s + g.def.dps, 0); // score de menace approximatif
+    }
+
+    /* ---------- coordonnées ---------- */
+    modCenter(m) {
+      return { x: this.x + (m.gx + m.def.size[0] / 2 - this.W / 2), y: this.y + (m.gy + m.def.size[1] / 2 - this.H / 2) };
+    }
+    worldToTile(wx, wy) {
+      const dx = wx - this.x, dy = wy - this.y;
+      const c = Math.cos(-this.angle), s = Math.sin(-this.angle);
+      const lx = dx * c - dy * s + this.W / 2, ly = dx * s + dy * c + this.H / 2;
+      return { gx: Math.floor(lx), gy: Math.floor(ly), lx, ly };
+    }
+    radius() { return Math.max(this.W, this.H) / 2; }
+    hasHole() { return this.initialMods > 0 && this.mods.length < this.initialMods; }
+    fuelTotal() { return this.fuel.pool + this.fuel.hot + this.spill; }
+
+    /* ---------- dégâts ---------- */
+    /* Un tir arrive : bulle de bouclier → tuile de coque → module (SPEC §5).
+       Retourne true si le projectile est consommé. */
+    hit(world, wx, wy, dmg, attacker, depth) {
+      if (this.dead && this.wreckTimer <= 0) return false;
+      const t = this.worldToTile(wx, wy);
+      if (t.gx < 0 || t.gy < 0 || t.gx >= this.W || t.gy >= this.H) return false;
+      const idx = this.occ[this.key(t.gx, t.gy)];
+      if (idx < 0) return false;
+
+      if (attacker && attacker.isPlayer) this.grudgePlayer = true;
+
+      if (this.shieldPool > 0 && this.shieldBrokenT <= 0) { // le bouclier absorbe d'abord
+        this.shieldPool -= dmg;
+        if (this.shieldPool < 0) { dmg = -this.shieldPool; this.shieldPool = 0; this.shieldBrokenT = this.shieldBreakTime; }
+        else return true;
+      }
+      const mod = this.mods[idx];
+      mod.hp -= dmg * (1 - (mod.def.extra && mod.def.extra.absorb || 0));
+      world.spawnParticles(wx, wy, 2, '#FFD27A');
+      if (mod.hp <= 0) this.destroyModule(world, mod, depth || 0);
+      return true;
+    }
+
+    /* Destruction d'un module : trou dans la coque, explosion si réservoir, mort si dernier cœur. */
+    destroyModule(world, mod, depth) {
+      const idx = this.mods.indexOf(mod);
+      if (idx < 0 || this.dead) return;
+      const def = mod.def, c = this.modCenter(mod);
+      for (let y = mod.gy; y < mod.gy + def.size[1]; y++) for (let x = mod.gx; x < mod.gx + def.size[0]; x++) this.occ[this.key(x, y)] = -1;
+      this.mods.splice(idx, 1);
+      for (let i = idx; i < this.mods.length; i++) {
+        const m = this.mods[i];
+        for (let y = m.gy; y < m.gy + m.def.size[1]; y++) for (let x = m.gx; x < m.gx + m.def.size[0]; x++) this.occ[this.key(x, y)] = i;
+      }
+      if (def.cat === 'tank') {
+        // toucher un réservoir = explosion, risque attaquant ET défenseur (SPEC §5) ;
+        // 50 % du contenu brûle, 50 % reste siphonable au sol
+        const uf = Math.min(def.extra.cap, Math.max(1, def.extra.cap * (this.ufCap ? 1 : 1)));
+        const share = this.ufCap > 0 ? def.extra.cap / this.ufCap : 0;
+        const released = (this.fuel.pool + this.fuel.hot) * share;
+        this.fuel.pool = Math.max(0, this.fuel.pool - released * (this.fuel.pool ? 1 : 0));
+        this.fuel.hot = Math.max(0, this.fuel.hot - released * (this.fuel.hot ? 1 : 0));
+        this.spill += released * 0.5;
+        this.recompute();
+        if (depth < 3) world.explosion(c.x, c.y, uf, this, depth + 1);
+      }
+      this.recompute();
+      if (def.cat === 'core' && this.cores === 0) this.die(world); // sans cœur : immobile (SPEC §5-6)
+    }
+
+    die(world) {
+      if (this.dead) return;
+      this.dead = true;
+      this.vx = this.vy = this.av = 0;
+      this.wreckTimer = SG.CONFIG.WRECK_SECONDS; // 10 minutes pillable puis disparition (SPEC §6)
+      this.initialMods = this.initialMods || this.mods.length; // l'épave doit encore être percée pour le fuel des réservoirs intacts
+      this.shieldPool = 0; this.target = null;
+      world.onShipDeath(this);
+    }
+
+    /* ---------- siphon (vol d'essence, SPEC §5-6) ---------- */
+    siphonFrom(target, dt) {
+      if (!target || target.dead === undefined) return 0;
+      const reachable = target.spill + (target.hasHole() || target.dead ? target.fuel.pool + target.fuel.hot : 0);
+      const free = this.ufCap - this.fuel.pool - this.fuel.hot;
+      const amt = Math.min(this.siphonRate * dt, Math.max(0, reachable), Math.max(0, free));
+      if (amt <= 0) return 0;
+      let left = amt;
+      const takeSpill = Math.min(left, target.spill); target.spill -= takeSpill; left -= takeSpill;
+      if (target.hasHole() || target.dead) {
+        const takePool = Math.min(left, target.fuel.pool); target.fuel.pool -= takePool; left -= takePool;
+        const takeHot = Math.min(left, target.fuel.hot); target.fuel.hot -= takeHot; left -= takeHot;
+      }
+      this.fuel.hot += amt; // le fuel volé est "chaud" : revente à -30 % (SPEC §4)
+      return amt;
+    }
+
+    /* ---------- boucle par frame ---------- */
+    update(world, dt, ctrl) {
+      if (this.dead) { // épave : immobile, compte à rebours, disparition (SPEC §6)
+        this.wreckTimer -= dt;
+        if (this.wreckTimer <= 0) world.removeShip(this);
+        return;
+      }
+      ctrl = ctrl || {};
+      const c = SG.CONFIG;
+
+      /* rotation */
+      this.av += (ctrl.turn || 0) * 2.2 * dt / (1 + this.mass / 900);
+      this.av *= (1 - 3 * dt);
+      this.av = Math.max(-1.6, Math.min(1.6, this.av));
+      this.angle += this.av * dt;
+
+      /* poussée + consommation de fuel (les distances comptent, SPEC §2.1) */
+      this.thrusting = false;
+      if ((ctrl.thrust || 0) > 0) {
+        const v = Math.hypot(this.vx, this.vy);
+        const burn = (this.mass / 1000) * 1.2 * (1 + 1.5 * Math.pow(v / Math.max(this.vmax, 1), 2)) * dt;
+        const avail = this.fuel.pool + this.fuel.hot;
+        if (avail >= burn) {
+          const hot = Math.min(this.fuel.hot, burn);
+          this.fuel.hot -= hot; this.fuel.pool -= (burn - hot);
+          const a = this.accel * ctrl.thrust;
+          this.vx += Math.cos(this.angle) * a * dt;
+          this.vy += Math.sin(this.angle) * a * dt;
+          this.thrusting = true;
+        } else if (this.isPlayer) world.notify('Plus de fuel !', '#D8574E');
+      }
+      /* frottement spatial (jouabilité) + plafond de vitesse */
+      const fr = Math.pow(0.5, dt);
+      this.vx *= fr; this.vy *= fr;
+      const sp = Math.hypot(this.vx, this.vy);
+      if (sp > this.vmax) { this.vx *= this.vmax / sp; this.vy *= this.vmax / sp; }
+      this.x += this.vx * dt; this.y += this.vy * dt;
+
+      /* bordure : mur doux */
+      const m = 60;
+      if (this.x < m) { this.x = m; this.vx = Math.abs(this.vx) * 0.5; }
+      if (this.y < m) { this.y = m; this.vy = Math.abs(this.vy) * 0.5; }
+      if (this.x > c.MAP_W - m) { this.x = c.MAP_W - m; this.vx = -Math.abs(this.vx) * 0.5; }
+      if (this.y > c.MAP_H - m) { this.y = c.MAP_H - m; this.vy = -Math.abs(this.vy) * 0.5; }
+
+      /* bouclier : régénération, recharge après rupture (bloque le passage, SPEC §5) */
+      if (this.shieldMax > 0) {
+        if (this.shieldBrokenT > 0) { this.shieldBrokenT -= dt; if (this.shieldBrokenT <= 0) this.shieldPool = 0; }
+        else if (this.shieldPool < this.shieldMax) this.shieldPool = Math.min(this.shieldMax, this.shieldPool + this.shieldRegen * dt);
+      }
+
+      this.fireGuns(world, dt);
+    }
+
+    /* Les guns tirent en autonomie sur la cible : prédictif anticipe la trajectoire,
+       in-sight tire sur la position vue (SPEC §3.5). Le budget W limite le tir (rétrogradation). */
+    fireGuns(world, dt) {
+      for (const g of this.guns) {
+        g.cd -= dt;
+        if (g.cd > 0) continue;
+        if (!this.target || this.target.dead) { this.target = world.nearestHostile(this, g.def.range * 1.1); if (!this.target) continue; }
+        const tgt = this.target;
+        const c = this.modCenterFromOffset(g.ox, g.oy);
+        const dx = tgt.x - c.x, dy = tgt.y - c.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > g.def.range || dist < 4) continue;
+        const absA = Math.atan2(dy, dx);
+        let rel = absA - this.angle;
+        while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
+        if (g.def.coverage === null && Math.abs(rel) > 0.44) continue; // canon frontal : pas d'angle de couverture
+        if (this.idleW + g.def.wShot > this.wBudget) continue;         // manque de W : le gun ne tire pas
+
+        let aimX, aimY;
+        if (g.def.precision === 'predictive') {
+          const lead = dist / SG.CONFIG.BULLET_SPEED;
+          aimX = tgt.x + tgt.vx * lead; aimY = tgt.y + tgt.vy * lead;
+        } else {
+          aimX = tgt.x + (Math.random() - 0.5) * 30; aimY = tgt.y + (Math.random() - 0.5) * 30;
+        }
+        const aa = Math.atan2(aimY - c.y, aimX - c.x);
+        g.aim = aa;
+        world.addBullet(c.x, c.y, aa, g.def, this);
+        g.cd = 1 / Math.max(g.def.rate, 0.05);
+      }
+    }
+    modCenterFromOffset(ox, oy) {
+      const c = Math.cos(this.angle), s = Math.sin(this.angle);
+      return { x: this.x + ox * c - oy * s, y: this.y + ox * s + oy * c };
+    }
+  }
+
+  SG.Ship = Ship;
+})();

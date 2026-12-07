@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>THE UNKNOWN NC — Space Game</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="minimap" width="176" height="176"></canvas>
+
+<div id="hud">
+  <div>◈ <span id="h-money">0$</span> · UF <span id="h-fuel"></span></div>
+  <div>Vitesse <span id="h-speed"></span></div>
+  <div id="h-cores"></div>
+  <div>Énergie <span id="h-w"></span> · <span id="h-radar"></span></div>
+  <div id="h-dock"></div>
+  <div class="hint">ZQSD/WASD voler · clic: cibler · F siphonner · B workshop · M marché · Tab carte · X brouilleur · H aide</div>
+</div>
+
+<div id="minimap-label"><span id="h-minimap-label"></span></div>
+<div id="toasts"></div>
+
+<!-- WORKSHOP -->
+<div id="workshop" class="panel hidden">
+  <h2>WORKSHOP — construction module par module <button id="w-close" class="x">✕</button></h2>
+  <div class="w-flex">
+    <div>
+      <canvas id="wscan" width="480" height="480"></canvas>
+      <div class="w-hint">Clic gauche : poser (achète) · Clic droit : retirer (revente -30 %)</div>
+    </div>
+    <div class="w-right">
+      <div class="w-filters">
+        <select id="w-cat">
+          <option value="all">Toutes catégories</option>
+          <option value="core">Cœurs/Moteurs</option><option value="tank">Réservoirs</option>
+          <option value="shield">Boucliers</option><option value="gun">Guns</option>
+          <option value="armor">Protections</option><option value="radar">Radars</option>
+          <option value="jammer">Brouilleurs</option><option value="energy">Énergie</option>
+          <option value="siphon">Siphons</option><option value="hull">Coque</option>
+        </select>
+        <select id="w-prec">
+          <option value="all">Toute précision</option>
+          <option value="insight">In-sight</option>
+          <option value="predictive">Prédictif</option>
+        </select>
+        <input id="w-maxprice" type="number" placeholder="Prix max ($)">
+      </div>
+      <div id="p-count" class="small"></div>
+      <div id="plist"></div>
+      <div class="w-actions">
+        <button id="w-preset">Vaisseau de départ (10 $)</button>
+        <button id="w-save">Sauver build</button>
+        <select id="w-load"><option value="">— charger un build —</option></select>
+        <button id="w-launch" class="primary">▶ LANCER</button>
+      </div>
+    </div>
+  </div>
+  <div id="w-stats" class="w-stats"></div>
+  <div>Portefeuille : <span id="w-money"></span></div>
+</div>
+
+<!-- MARCHÉ -->
+<div id="market" class="panel hidden">
+  <h2 id="m-title">MARCHÉ <button id="m-close" class="x">✕</button></h2>
+  <div id="m-fuelinfo"></div>
+  <div class="w-actions">
+    <button id="m-buy100">Acheter 100 UF</button>
+    <button id="m-buy500">Acheter 500 UF</button>
+    <button id="m-buyfull">Faire le plein</button>
+    <button id="m-sellfuel" class="primary">Vendre tout le fuel</button>
+  </div>
+  <p class="small">Le prix du fuel varie selon le réservoir utilisé (type F1–F6) et l'indice local de la station.
+     Le fuel volé se revend à -30 % (risqué mais gratuit). Les modules se revendent à -30 % au workshop.</p>
+  <div>Portefeuille : <span id="m-money"></span></div>
+</div>
+
+<!-- AIDE -->
+<div id="help" class="panel hidden">
+  <h2>AIDE <button id="help-close" class="x">✕</button></h2>
+  <ul>
+    <li><b>ZQSD/WASD</b> : poussée / rotation · <b>clic</b> : désigner une cible (les guns tirent seuls)</li>
+    <li><b>F</b> (maintenir) : siphonner le fuel d'une épave ou d'une coque percée</li>
+    <li><b>B</b> workshop (amarré) : construire, sauvegarder des builds · <b>M</b> marché (amarré) : fuel</li>
+    <li><b>X</b> : couper/activer le brouilleur · <b>Tab</b> : mini-map locale/globale · <b>+/-</b> : zoom</li>
+    <li>Boucliers : bloquent le passage, se détruisent sous les tirs. Perce la coque pour atteindre les réservoirs.</li>
+    <li>Réservoir touché = explosion (toi ET lui). Le cœur = le moteur : sans cœur, l'épave reste 10 min pillable.</li>
+    <li>Mini-map : gris clair = très visible (beaucoup de cœurs) · gris foncé = discret (brouilleur).</li>
+    <li>Aucun objectif : marche, commerces, pillages, combats — le monde vit sans toi (120 IA).</li>
+  </ul>
+</div>
+
+<script src="data/modules.js"></script>
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/ship.js"></script>
+<script src="js/world.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
