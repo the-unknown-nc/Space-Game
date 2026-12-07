@@ -37,7 +37,8 @@ node tests/smoke.js   # 20 tests : générateur, construction, combat, siphon, �
 | `B` | Workshop — construction de vaisseau (amarré à une station) |
 | `M` | Marché — achat/vente de fuel et modules (amarré à une station) |
 | `Tab` | Basculer mini-map locale ↔ carte globale |
-| `+` / `-` | Zoom caméra |
+| **Molette** (ou `+` / `-`) | Zoom caméra (0,3× → 5×) |
+| `X` | Couper / réactiver le brouilleur |
 | `H` | Aide |
 | `Échap` | Fermer les panneaux |
 
@@ -45,9 +46,9 @@ node tests/smoke.js   # 20 tests : générateur, construction, combat, siphon, �
 
 ## Premiers pas (10 $ exactement)
 
-1. Au premier lancement, le **workshop** s'ouvre : un cœur T0 (4 $), un réservoir standard T0 · 300 UF (2 $) et 8 coques T0 (8 × 0,50 $) = **10,00 $**.
-2. Posez le cœur en premier (obligatoire), puis construisez autour en respectant la contiguïté.
-3. Décollez, approchez d'une station (anneau violet sur la mini-map), amarez-vous, ouvrez le marché (`M`) et achetez du fuel F1.
+1. Au premier lancement, le **workshop** s'ouvre avec le vaisseau de départ déjà assemblé : un cœur T0 (4 $), un réservoir standard T0 · 300 UF (2 $) et 8 coques T0 (8 × 0,50 $) = **10,00 $** + 50 UF de fuel offertes. Le **cœur EST le moteur** : il brûle le fuel et fournit la poussée — pas de batterie, pas de moteur séparé.
+2. Modifiez le vaisseau si vous voulez (clic pour poser, clic droit pour revendre −30 %), ou cliquez directement **▶ LANCER**.
+3. Décollez, approchez d'une station (carré sur la mini-map), amarez-vous, ouvrez le marché (`M`) et gérez votre fuel F1.
 4. Chassez les épaves (`Tab` pour repérer les gris pâles), percez leur coque au canon, siphonnez (`F`), revendez le fuel volé à **−30 %**… ou achevez le pillage avant les 10 minutes.
 
 ---
