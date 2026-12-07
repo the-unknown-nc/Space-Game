@@ -16,6 +16,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #060609; fon
        background: rgba(6,6,9,0.72); border: 1px solid #26262F; padding: 7px 10px; }
 #h-fuel { color: #E8C15A; }
 #h-burn { color: #B87A4A; }
+#h-w { color: #4FC1E9; }
 #h-speed { color: #6E6E6E; font-size: 11px; }
 #h-dock { color: #69C25A; font-size: 11px; }
 

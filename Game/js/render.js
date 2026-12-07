@@ -194,9 +194,11 @@
       if (s.dead && Math.random() < 0.25) world.spawnParticles(s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10, 1, '#333');
     },
 
-    /* flamme de réacteur : derrière chaque MOTEUR posé (et le cœur), longueur oscillante */
+    /* flamme de réacteur : derrière chaque MOTEUR posé (et le cœur), longueur oscillante.
+       Moteurs sous-alimentés en énergie = flamme plus courte (poussée réduite). */
     drawFlame(ctx, s, world) {
-      const len = 2.2 + 1.4 * Math.sin(world.time * 28 + s.id * 3) + Math.random() * 1.2;
+      const eff = (s.effRatio !== undefined ? s.effRatio : 1);
+      const len = (2.2 + 1.4 * Math.sin(world.time * 28 + s.id * 3) + Math.random() * 1.2) * Math.max(0.25, eff);
       for (const m of s.mods) {
         const d = m.def;
         if (d.cat !== 'engine' && d.cat !== 'core') continue;

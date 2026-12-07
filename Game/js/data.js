@@ -55,26 +55,28 @@
           `Coque ${A.variants[v]} T${t}`, 0.5 * (1 + 0.9 * t) * prF));
       }
     }
-    /* CŒURS — le cœur ALIMENTE le vaisseau : il brûle le fuel (pas de batterie, pas de W).
+    /* CŒURS — le cœur brûle le FUEL et produit l'ÉNERGIE (W) qui alimente moteurs et canons.
        C'est le point faible et il définit le type de fuel (SPEC §5). La poussée vient des MOTEURS. */
     {
       const A = AX.core, sizes = [[1, 2], [2, 2], [3, 3]];
       for (let t = 0; t < 8; t++) for (let s = 0; s < A.sizes.length; s++) for (let v = 0; v < A.variants.length; v++) {
         const fuelType = 1 + Math.min(5, Math.floor(t * 5 / 7)); // F1..F6 selon le tier
+        const wGen = 60 * TS(t) * (1 + s * 0.5) * (v === 1 ? 0.85 : 1); // production d'énergie (W)
         push(base('core', t, sizes[s], 20 + 12 * t, 8 * Math.pow(TS(t), 0.7),
-          { fuelType, eco: v === 1 ? 0.75 : 1 },
+          { fuelType, wGen: Math.round(wGen) },
           `Cœur ${A.variants[v]} T${t} · F${fuelType}`, 4 * PTS(t) * (1 + s * 0.5) * (v === 1 ? 1.3 : v === 2 ? 1.1 : 1)));
       }
     }
     /* MOTEURS POABLES — toute la poussée vient d'ici : un moteur désaxé fait pivoter le vaisseau
-       (Newton). Plus de moteurs = plus rapide ; équilibre-les de part et d'autre du centre. */
+       (Newton). Plus un moteur est puissant, plus il consomme d'énergie (wNeed) ; s'il n'en reçoit
+       pas assez, il pousse MOINS FORT (proportionnel). Équilibre-les de part et d'autre du centre. */
     {
       const A = AX.engine, sizes = [[1, 1], [2, 1], [2, 2]];
       for (let t = 0; t < 8; t++) for (let s = 0; s < A.sizes.length; s++) for (let v = 0; v < A.variants.length; v++) {
         const thrF = v === 2 ? 1.35 : v === 1 ? 0.85 : 1;
         const thrust = 14 * TS(t) * (1 + s * 0.7) * thrF;
         push(base('engine', t, sizes[s], 14 + 5 * t, 4 * (1 + t * 0.3) * (1 + s * 0.5),
-          { thrust: r2(thrust), vectorial: v === 2 },
+          { thrust: r2(thrust), wNeed: Math.round(thrust), vectorial: v === 2 },
           `Moteur ${A.variants[v]} T${t}`, 3 * PTS(t) * (1 + s * 0.6) * (v === 1 ? 0.8 : v === 2 ? 1.5 : 1)));
       }
     }
@@ -118,7 +120,7 @@
             const m = base('gun', t, sizes[s], 10 + 4 * t, 10 * Math.pow(TS(t), 0.6) * (1 + s * 0.8),
               { weapon: A.weapons[w] }, `Gun T${t} ${A.ranges[r]}px ${A.angles[a] ? '360°' : 'frontal'} ${A.precision[p]} ${A.weapons[w]}`, price);
             m.damage = r2(dmg); m.range = A.ranges[r]; m.coverage = A.angles[a] ? 360 : null;
-            m.rate = r2(rate);
+            m.rate = r2(rate); m.wShot = r2(Math.pow(TS(t), 0.8) * (1 + s * 0.5)); // énergie tirée par salve (W)
             m.precision = p === 1 ? 'predictive' : 'insight';
             push(m);
           }

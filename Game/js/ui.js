@@ -52,6 +52,10 @@
       const burn = p.ufCap > 0 ? (p.lastBurn / p.ufCap * 100) : 0;
       $('h-fuel').textContent = `⛽ essence ${pct} % (${Math.round(uf)}/${p.ufCap} UF)`;
       $('h-burn').textContent = `conso fuel ${burn.toFixed(1)} %/s`;
+      const wUsed = Math.min(p.wDemand, p.wSupply) * (p.effRatio !== undefined ? p.effRatio : p.powerRatio) + p.gunDraw * p.gunRatio;
+      const wEl = $('h-w');
+      wEl.textContent = `⚡ énergie ${Math.round(wUsed)}/${p.wSupply} W${p.powerRatio < 1 ? ' — moteurs ×' + p.powerRatio.toFixed(2) : ''}`;
+      wEl.style.color = p.powerRatio < 1 ? '#D8574E' : '#4FC1E9';
       $('h-speed').textContent = `${Math.round(Math.hypot(p.vx, p.vy))} px/s`;
       const st = w.dockedAt(p);
       $('h-dock').textContent = st ? `⚓ ${st.name} — [B] workshop · [M] marché` : '';
@@ -186,7 +190,9 @@
         if (m.range) stats.push(`${m.range}px`);
         if (m.precision) stats.push(m.precision === 'predictive' ? 'préd.' : 'in-sight');
         if (m.extra.weapon === 'laser') stats.push('LASER');
-        if (m.extra.thrust) stats.push(`poussée ${m.extra.thrust}`);
+        if (m.extra.thrust) stats.push(`poussée ${m.extra.thrust} · ${m.extra.wNeed} W`);
+        if (m.extra.wGen) stats.push(`+${m.extra.wGen} W`);
+        if (m.wShot) stats.push(`${m.wShot} W/tir`);
         if (m.extra.cap) stats.push(`${m.extra.cap} UF`);
         if (m.extra.pool) stats.push(`bouclier ${m.extra.pool}`);
         if (m.extra.radarRange) stats.push(`radar +${m.extra.radarRange}`);
@@ -233,8 +239,11 @@
       const p = this.game.player, w = this.world;
       if (!p) return;
       $('w-money').textContent = fmt$(w.money);
+      const wCol = p.powerRatio < 1 ? '#D8574E' : '#69C25A';
       $('w-stats').innerHTML =
-        `Masse <b>${Math.round(p.mass)} kg</b> · Poussée <b>${Math.round(p.thrust)}</b> (${p.engines} moteur${p.engines > 1 ? 's' : ''}) · V max <b>${Math.round(p.vmax)} px/s</b><br>` +
+        `Masse <b>${Math.round(p.mass)} kg</b> · Poussée <b>${Math.round(p.thrust)}</b>${p.powerRatio < 1 ? ` <span style="color:#D8574E">(brute ${Math.round(p.thrustRaw)} — moteurs ×${p.powerRatio.toFixed(2)})</span>` : ''} (${p.engines} moteur${p.engines > 1 ? 's' : ''}) · V max <b>${Math.round(p.vmax)} px/s</b><br>` +
+        `Énergie <b style="color:${wCol}">${Math.round(p.wDemand)} / ${p.wSupply} W</b> — le cœur brûle le fuel et produit le W ; moteurs et canons consomment.` +
+        (p.guns.length ? ` Canons ×${p.gunRatio.toFixed(2)}` : '') + '<br>' +
         `UF <b>${Math.round(p.fuel.pool + p.fuel.hot)}/${p.ufCap}</b> (type F${p.tankFuelType})<br>` +
         `Cœurs <b>${p.cores}</b> (signature ${p.hasJammer ? 'brouillée' : SG.CONFIG.GRAY_SHADES[Math.max(0, Math.min(7, p.cores - 1))]}) · ` +
         `Radar <b>${Math.round(p.radarRange)}px</b> · Siphon <b>${p.siphonRate} UF/s</b><br>` +

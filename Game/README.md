@@ -47,7 +47,7 @@ node tests/smoke.js   # 20 tests : générateur, construction, combat, siphon, �
 
 ## Premiers pas
 
-1. Au premier lancement, le **workshop** s'ouvre avec le vaisseau de départ déjà assemblé : un cœur T0 (4 $) qui **brûle le fuel**, un réservoir standard T0 · 300 UF (2 $), **2 moteurs T0 équilibrés** (6 $) et 8 coques T0 (8 × 0,50 $) = **16,00 $** + 50 UF de fuel offertes — le reste du portefeuille (500 milliards $) est à vous. Le cœur alimente, **la poussée vient des moteurs posables** (catégorie Moteurs) : pas d'énergie, pas de batterie, le fuel est la seule ressource.
+1. Au premier lancement, le **workshop** s'ouvre avec le vaisseau de départ déjà assemblé : un cœur T0 (4 $), un réservoir standard T0 · 300 UF (2 $), **2 moteurs T0 équilibrés** (6 $) et 8 coques T0 (8 × 0,50 $) = **16,00 $** + 50 UF de fuel offertes — le reste du portefeuille (500 milliards $) est à vous. **Chaîne d'énergie** : le cœur brûle le fuel et produit du W → les moteurs et canons consomment ce W → un moteur sous-alimenté pousse moins fort (proportionnel), un canon affamé tire moins vite. La poussée vient des moteurs posables (catégorie Moteurs).
 2. Modifiez le vaisseau si vous voulez : palette de **cartes 3 par rangée** à droite, filtres en haut, grille **zoomable à la molette** et déplaçable au clic droit glissé. Ou cliquez directement **▶ LANCER**.
 3. Décollez, approchez d'une station (carré sur la mini-map), amarez-vous, ouvrez le marché (`M`) et gérez votre fuel F1.
 4. Chassez les épaves (`Tab` pour repérer les gris pâles), percez leur coque au canon, siphonnez (`F`), revendez le fuel volé à **−30 %**… ou achevez le pillage avant les 10 minutes.
@@ -71,11 +71,11 @@ Les prix oscillent en continu : `indice × (1 + 0,2 · sin(t/97 + phase))`.
 
 - **1720 modules** générés depuis `data/modules.json` (10 catégories × 8 tiers T0–T7), prix de **0,50 $ à 47 M$**, précision **prédictive** (×2,5) ou **in-sight** (×1,6), armes **canon** (projectiles) et **laser** (rayon instantané), 6 types de fuel (F1 : 0,02 $/UF → F6 : 49 000 $/UF).
 - **Map de 14 000 × 14 000 px** générative — nébuleuses, ceintures d'astéroïdes et poussière calculés à la volée par hash (aucun stockage, quasi zéro ressource). Un vaisseau de 1000 × 100 px (« Léviathan ») n'en couvre que **0,51 %**.
-- **120 IA** aux rôles variés (pirate, chasseur, transporteur, explorateur) qui se battent entre elles ; chaque vaisseau IA passe un **test de recevabilité** avant d'être livré (cœur + moteur + réservoir + poussée/masse confortable, couple ~0) — sinon un build minimal garanti est reconstruit. À leur mort, un vaisseau pré-créé respawn en 60–180 s.
+- **120 IA** aux rôles variés (pirate, chasseur, transporteur, explorateur) qui se battent entre elles ; chaque vaisseau IA passe un **test de recevabilité** avant d'être livré (cœur + moteur + réservoir + énergie ≥ 80 % + poussée/masse confortable, couple ~0) — sinon un build minimal garanti est reconstruit. À leur mort, un vaisseau pré-créé respawn en 60–180 s.
 - **Mini-map en haut à droite** : fond noir, vaisseaux en nuances de gris selon le nombre de cœurs (clair = beaucoup de cœurs = visible, foncé = discret), brouilleur = point gris foncé forcé.
 - **Combat** : les boucliers forment une **zone bleue infranchissable** (les vaisseaux sont repoussés) ; les tirs ENTRANTS la cassent, les tirs SORTANTS passent. Canons à projectiles (in-sight / prédictif) et **lasers à rayon instantané**. Les réservoirs touchés explosent et répandent du fuel ; le dernier cœur détruit = épave immobile 600 s, pillable.
 - **Physique newtonienne** : la poussée s'applique là où est le **moteur posé** — un moteur désaxé du centre de masse fait **pivoter** le vaisseau en poussant (couple = bras × accélération / inertie). Équilibrez vos moteurs (ou compensez à la rotation) ; l'atelier affiche l'« Équilibre moteur » en px.
-- **HUD minimal** : essence (% et UF), consommation de fuel (%/s), vitesse — tout le reste est dans le panneau ⚙. Aucune barre de défilement visible.
+- **HUD minimal** : essence (% et UF), consommation de fuel (%/s), énergie (W utilisés / W produits, rouge si les moteurs sont sous-alimentés), vitesse. Workshop accessible **partout** (touche B) ; aucune barre de défilement visible.
 - **Perf** : LOD automatique en dézoomé (1 rectangle/vaisseau), particules et décor désactivables dans ⚙ — plus de freeze.
 - **Sauvegarde** automatique (localStorage) toutes les 10 s + builds nommés dans le workshop.
 
@@ -99,7 +99,7 @@ Game/
 │   ├── render.js         Rendu canvas + mini-map
 │   ├── ui.js             HUD, workshop, marché, toasts
 │   └── main.js           Boot, boucle rAF, entrées, sauvegarde
-├── tests/smoke.js        28 tests headless (node tests/smoke.js)
+├── tests/smoke.js        32 tests headless (node tests/smoke.js)
 └── tools/build-data.js   Régénère data/modules.js : node tools/build-data.js
 ```
 
