@@ -129,10 +129,10 @@
       }
     },
 
-    /* vaisseau de loin : un rectangle orienté + flamme (perf : 120 IA sans freeze) */
+    /* vaisseau de loin : un rectangle orienté + flamme des moteurs (perf : 120 IA sans freeze) */
     drawShipFar(ctx, s, world, z) {
       ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.angle);
-      if (s.thrusting && !s.dead) { // flamme réacteur visible même de loin
+      if (s.thrusting && !s.dead && s.engines > 0) { // flamme moteur visible même de loin
         const len = 3 + Math.random() * 3;
         ctx.fillStyle = 'rgba(255,150,60,0.9)'; ctx.fillRect(-s.W / 2 - len, -s.H / 4, len, s.H / 2);
       }
@@ -171,7 +171,7 @@
         }
         if (d.cat === 'tank') { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 0.5 / z; ctx.strokeRect(px + 0.5, py + 0.5, d.size[0] - 1, d.size[1] - 1); }
       }
-      if (s.thrusting && !s.dead) this.drawFlame(ctx, s, world); // par-dessus la coque : l'échappement part bien de derrière chaque moteur
+      if (s.thrusting && !s.dead && s.engines > 0) this.drawFlame(ctx, s, world); // jet UNIQUEMENT derrière les moteurs
       ctx.restore();
 
       /* fumée du réacteur */
@@ -194,14 +194,14 @@
       if (s.dead && Math.random() < 0.25) world.spawnParticles(s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10, 1, '#333');
     },
 
-    /* flamme de réacteur : derrière chaque MOTEUR posé (et le cœur), longueur oscillante.
-       Moteurs sous-alimentés en énergie = flamme plus courte (poussée réduite). */
+    /* flamme de réacteur : UNIQUEMENT derrière les MOTEURS posés (le cœur est un générateur :
+       lueur seulement, pas de jet). Moteurs sous-alimentés = flamme plus courte. */
     drawFlame(ctx, s, world) {
       const eff = (s.effRatio !== undefined ? s.effRatio : 1);
       const len = (2.2 + 1.4 * Math.sin(world.time * 28 + s.id * 3) + Math.random() * 1.2) * Math.max(0.25, eff);
       for (const m of s.mods) {
         const d = m.def;
-        if (d.cat !== 'engine' && d.cat !== 'core') continue;
+        if (d.cat !== 'engine') continue;
         const px = m.gx - s.W / 2, py = m.gy - s.H / 2;
         ctx.fillStyle = 'rgba(255,140,50,0.85)';
         ctx.fillRect(px - len, py + d.size[1] * 0.2, len, d.size[1] * 0.6);

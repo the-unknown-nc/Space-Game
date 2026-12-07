@@ -236,6 +236,7 @@
       ctrl = ctrl || {};
       const c = SG.CONFIG;
       if (this._fuelWarn > 0) this._fuelWarn -= dt;
+      if (this._engineWarn > 0) this._engineWarn -= dt;
 
       /* rotation */
       this.av += (ctrl.turn || 0) * 2.2 * dt / (1 + this.mass / 900);
@@ -254,8 +255,10 @@
       if (burnE > 0 && availE > 0) {
         const hotE = Math.min(this.fuel.hot, burnE);
         this.fuel.hot -= hotE; this.fuel.pool = Math.max(0, this.fuel.pool - (burnE - hotE));
+        this.lastBurn += burnE / dt;
       }
-      if ((ctrl.thrust || 0) > 0) {
+      /* seuls les MOTEURS poussent : pas de moteur (ou plus d'énergie) = pas de jet, pas de mouvement */
+      if ((ctrl.thrust || 0) > 0 && this.thrust > 0 && this.effRatio > 0) {
         const v = Math.hypot(this.vx, this.vy);
         const burn = (this.mass / 1000) * 1.2 * (1 + 1.5 * Math.pow(v / Math.max(this.vmax, 1), 2)) * dt;
         const avail = this.fuel.pool + this.fuel.hot;
@@ -272,6 +275,8 @@
           this.thrusting = true;
           this.lastBurn = burn / dt; // UF/s consommées à cette instant
         } else if (this.isPlayer && !(this._fuelWarn > 0)) { this._fuelWarn = 2.5; world.notify('Plus de fuel !', '#D8574E'); } // limité : 1 toast / 2,5 s
+      } else if ((ctrl.thrust || 0) > 0 && this.engines === 0 && this.isPlayer && !(this._engineWarn > 0)) {
+        this._engineWarn = 4; world.notify('Aucun moteur posé ! Ouvre l\'atelier [B] → catégorie Moteurs', '#D8574E');
       }
       /* frottement spatial (jouabilité) + plafond de vitesse */
       const fr = Math.pow(0.5, dt);

@@ -31,7 +31,7 @@ node tests/smoke.js   # 20 tests : générateur, construction, combat, siphon, �
 
 | Touche | Action |
 |---|---|
-| `Z` `Q` `S` `D` (ou `WASD` / flèches) | Poussée / rotation (flamme + fumée de réacteur visibles) |
+| `Z` `Q` `S` `D` (ou `WASD` / flèches) · `R` `T` | Poussée / rotation (`R` = gauche, `T` = droite) ; flamme + fumée de réacteur visibles |
 | `F` (maintenir) | Siphonner le fuel d'une épave ou d'un vaisseau percé |
 | Clic gauche | Désigner une cible (les canons tirent en autonomie) |
 | `B` | Workshop — construction de vaisseau (amarré à une station) |

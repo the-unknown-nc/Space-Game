@@ -27,6 +27,12 @@
       const d = JSON.parse(raw);
       const p = new SG.Ship({ isPlayer: true, x: d.x, y: d.y, angle: d.angle });
       for (const rec of d.mods) { const def = SG.MODULE_BY_ID[rec.id]; if (def && p.canPlace(def, rec.gx, rec.gy)) p.place(def, rec.gx, rec.gy); }
+      /* sauvegardes anciennes : si aucun moteur (catégorie inexistante avant le patch), on en offre un
+         posé au mieux près du cœur — le vaisseau redevient pilotable sans rien coûter */
+      if (p.mods.length > 0 && p.engines === 0) {
+        const eng = SG.MODULES.filter((m) => m.cat === 'engine').sort((a, b) => a.price - b.price)[0];
+        if (eng) for (let gy = 0; gy < p.H && p.engines === 0; gy++) for (let gx = 0; gx < p.W; gx++) { if (p.canPlace(eng, gx, gy)) { p.place(eng, gx, gy); break; } }
+      }
       p.initialMods = p.mods.length;
       p.fuel = d.fuel || { pool: 0, hot: 0 };
       game.world.money = SG.CONFIG.START_MONEY; // portefeuille rechargé (500 Md$) à chaque session — demande joueur
@@ -116,6 +122,8 @@
     if (k['s'] || k['arrowdown']) ctrl.thrust = -0.5;
     if (k['q'] || k['a'] || k['arrowleft']) ctrl.turn = -1;
     if (k['d'] || k['arrowright']) ctrl.turn = 1;
+    if (k['r']) ctrl.turn = -1; // R/T : rotation directe, au cas où ZQSD n'est pas disponible
+    if (k['t']) ctrl.turn = 1;
     return ctrl;
   }
 
