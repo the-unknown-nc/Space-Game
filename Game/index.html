@@ -46,9 +46,18 @@
   <div class="w-flex">
     <div>
       <canvas id="wscan" width="640" height="640"></canvas>
-      <div class="w-hint">Clic : poser (achète) · Clic droit : retirer (-30 %) · Clic droit glissé : déplacer · Molette : zoom</div>
+      <div class="w-hint">Clic : poser (achète) · Clic droit : retirer (-30 %) · Clic droit glissé : déplacer · Molette : zoom · R/T : pivoter le moteur</div>
     </div>
     <div class="w-right">
+      <div id="w-rot" class="w-rot hidden">
+        <span class="rot-title">SENS DU MOTEUR (blueprint)</span>
+        <div class="rot-row">
+          <button id="w-rot-ccw" title="Pivoter ⟲ (R)">⟲</button>
+          <canvas id="w-rot-preview" width="76" height="76"></canvas>
+          <button id="w-rot-cw" title="Pivoter ⟳ (T)">⟳</button>
+        </div>
+        <span id="w-rot-dir" class="small"></span>
+      </div>
       <div id="plist"></div>
       <div class="w-actions">
         <button id="w-preset">Vaisseau de départ</button>

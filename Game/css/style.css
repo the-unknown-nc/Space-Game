@@ -73,3 +73,11 @@ hr { border: none; border-top: 1px solid #26262F; margin: 10px 0; }
 .s-grid label { display: flex; align-items: center; gap: 8px; }
 .s-grid input[type="range"] { flex: 1; }
 #help ul { padding-left: 18px; font-size: 12px; line-height: 1.7; }
+
+/* blueprint moteur : panneau de sens (bleu = poussée, orange = échappement) */
+.w-rot { border: 1px solid #2C3A46; background: #0E1420; border-radius: 6px; padding: 8px; margin-bottom: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.w-rot .rot-title { font-size: 10px; letter-spacing: 1px; color: #4FC1E9; }
+.w-rot .rot-row { display: flex; align-items: center; gap: 10px; }
+.w-rot button { font-size: 18px; padding: 4px 12px; background: #101826; color: #4FC1E9; border: 1px solid #2C3A46; border-radius: 5px; cursor: pointer; }
+.w-rot button:hover { border-color: #4FC1E9; }
+.w-rot canvas { background: #0A0A0F; border: 1px solid #1C2A38; border-radius: 4px; }

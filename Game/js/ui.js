@@ -93,6 +93,8 @@
       $('w-cat').onchange = (e) => { this.filterCat = e.target.value; this.renderPalette(); };
       $('w-maxprice').oninput = (e) => { this.filterMax = e.target.value; this.renderPalette(); };
       $('w-prec').onchange = (e) => { this.filterPrec = e.target.value; this.renderPalette(); };
+      $('w-rot-ccw').onclick = () => this.rotateEngine(-1);
+      $('w-rot-cw').onclick = () => this.rotateEngine(1);
       $('w-save').onclick = () => this.saveBuild();
       $('w-load').onchange = (e) => this.loadBuild(e.target.value);
       $('w-preset').onclick = () => this.applyPreset();
@@ -139,20 +141,25 @@
       window.addEventListener('keydown', (e) => {
         if ($('workshop').classList.contains('hidden')) return;
         const k = e.key.toLowerCase();
-        if (k !== 'r' && k !== 't') return;
-        const dir = k === 'r' ? 1 : -1;
-        const p = this.game.player;
-        if (p && this.hover && !p.dead) {
-          const idx = p.occ[p.key(this.hover.gx, this.hover.gy)];
-          if (idx >= 0 && p.mods[idx].def.cat === 'engine') {
-            const m = p.mods[idx];
-            m.rot = ((m.rot + dir) % 4 + 4) % 4;
-            p.recompute(); this.drawGrid();
-            return;
-          }
-        }
-        if (this.selModule && this.selModule.cat === 'engine') { this.ghostRot = ((this.ghostRot + dir) % 4 + 4) % 4; this.drawGrid(); }
+        if (k === 'r') this.rotateEngine(1);
+        if (k === 't') this.rotateEngine(-1);
       });
+    },
+
+    /* pivoter un moteur : celui sous le curseur s'il existe, sinon le fantôme en cours de placement */
+    rotateEngine(dir) {
+      const p = this.game.player;
+      if (!p || p.dead) return;
+      if (this.hover) {
+        const idx = p.occ[p.key(this.hover.gx, this.hover.gy)];
+        if (idx >= 0 && p.mods[idx].def.cat === 'engine') {
+          const m = p.mods[idx];
+          m.rot = ((m.rot + dir) % 4 + 4) % 4;
+          p.recompute(); this.drawGrid();
+          return;
+        }
+      }
+      if (this.selModule && this.selModule.cat === 'engine') { this.ghostRot = ((this.ghostRot + dir) % 4 + 4) % 4; this.drawGrid(); }
     },
 
     clampView() {
@@ -224,7 +231,7 @@
           `<span class="price">${fmt$(m.price)}</span>`;
         el.onclick = () => {
           this.selModule = m;
-          if (m.cat === 'engine') this.toast('R/T : orientation du moteur — flèche ORANGE = échappement, flèche BLEUE = poussée', '#E3C13C');
+          if (m.cat === 'engine') this.toast('Blueprint : flèche BLEUE = poussée, orange = échappement. R/T ou ⟲⟳ pour changer le sens', '#E3C13C');
           this.renderPalette(); this.drawGrid();
         };
         list.appendChild(el);
@@ -252,7 +259,7 @@
         ctx.strokeRect(m.gx * cell + 1.5, m.gy * cell + 1.5, m.def.size[0] * cell - 3, m.def.size[1] * cell - 3);
         if (m.hp < m.def.hp * 0.55) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(m.gx * cell + 1, m.gy * cell + 1, m.def.size[0] * cell - 2, m.def.size[1] * cell - 2); }
       }
-      /* flèches d'orientation sur les moteurs DÉJÀ posés (orange = échappement, bleu = poussée) */
+      /* blueprint sur les moteurs DÉJÀ posés : flèche bleue = poussée, orange = échappement */
       for (const m of p.mods) {
         if (m.def.cat !== 'engine') continue;
         const cx = (m.gx + m.def.size[0] / 2) * cell, cy = (m.gy + m.def.size[1] / 2) * cell;
@@ -270,7 +277,10 @@
         ctx.strokeRect(this.hover.gx * cell + 1, this.hover.gy * cell + 1, def.size[0] * cell - 2, def.size[1] * cell - 2);
         ctx.font = `${Math.max(9, cell * 0.55)}px monospace`; ctx.textAlign = 'center';
         if (def.cat === 'engine') {
+          const e = SG.ENGINE_EXHAUST[this.ghostRot];
           this.drawEngineArrows(ctx, cx, cy, this.ghostRot, cell * 1.6);
+          ctx.fillStyle = '#4FC1E9';
+          ctx.fillText('POUSSÉE', cx - e[0] * cell * 2.4, cy - e[1] * cell * 2.4);
         } else if (def.cat === 'gun') {
           const rng = Math.min(def.range / 32, 26) * cell; // portée à l'échelle 1/32
           ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(199,74,68,0.85)'; ctx.lineWidth = 1.2;
@@ -306,23 +316,62 @@
         ctx.textAlign = 'left';
       }
       this.updateWStats();
+      this.updateRotPanel();
     },
 
-    /* flèches moteur : orange = ÉCHAPPEMENT (sens du jet), bleue = POUSSÉE (opposée, Newton) */
+    /* flèches moteur BLUEPRINT : grosse flèche BLEUE = POUSSÉE (le vaisseau avance là),
+       petite flèche orange = ÉCHAPPEMENT (sens du jet, opposé — Newton) */
     drawEngineArrows(ctx, cx, cy, rot, L) {
       const e = SG.ENGINE_EXHAUST[rot || 0];
-      const arrow = (dx, dy, color) => {
+      const arrow = (dx, dy, color, head, lw) => {
         const px = cx + dx * L, py = cy + dy * L;
-        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
+        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw;
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(px + dx * 4, py + dy * 4);
-        ctx.lineTo(px - dx * 4 - dy * 3.5, py - dy * 4 + dx * 3.5);
-        ctx.lineTo(px - dx * 4 + dy * 3.5, py - dy * 4 - dx * 3.5);
+        ctx.moveTo(px + dx * head, py + dy * head);
+        ctx.lineTo(px - dx * head - dy * head * 0.8, py - dy * head + dx * head * 0.8);
+        ctx.lineTo(px - dx * head + dy * head * 0.8, py - dy * head - dx * head * 0.8);
         ctx.closePath(); ctx.fill();
       };
-      arrow(e[0], e[1], '#FF9C3C');
-      arrow(-e[0], -e[1], '#4FC1E9');
+      arrow(e[0], e[1], '#FF9C3C', 3.5, 1.4);  // échappement (jet)
+      arrow(-e[0], -e[1], '#4FC1E9', 5.5, 2.6); // poussée (bleu dominant)
+    },
+
+    /* mini-panneau BLUEPRINT : sens du moteur sélectionné/survolé, cliquable ⟲/⟳ */
+    updateRotPanel() {
+      const p = this.game.player, panel = $('w-rot');
+      if (!panel) return;
+      let rot = null, placed = false;
+      if (p && this.hover) {
+        const idx = p.occ[p.key(this.hover.gx, this.hover.gy)];
+        if (idx >= 0 && p.mods[idx].def.cat === 'engine') { rot = p.mods[idx].rot || 0; placed = true; }
+      }
+      if (rot === null && this.selModule && this.selModule.cat === 'engine') rot = this.ghostRot;
+      if (rot === null) { panel.classList.add('hidden'); return; }
+      panel.classList.remove('hidden');
+      $('w-rot-dir').textContent = 'Le vaisseau avance : ' + ['→ avant', '↓ bas', '← arrière', '↑ haut'][rot] +
+        (placed ? ' — moteur posé (R/T ou ⟲⟳)' : ' — fantôme (R/T ou ⟲⟳)');
+      const cv = $('w-rot-preview'), c = cv.getContext('2d');
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+      c.save(); c.translate(cv.width / 2, cv.height / 2);
+      c.setLineDash([4, 3]); c.strokeStyle = '#4FC1E9'; c.lineWidth = 1.5;
+      c.strokeRect(-13, -13, 26, 26); c.setLineDash([]);
+      const e = SG.ENGINE_EXHAUST[rot || 0];
+      this.blueArrow(c, e[0] * 16, e[1] * 16, '#FF9C3C', 5);   // échappement
+      this.blueArrow(c, -e[0] * 24, -e[1] * 24, '#4FC1E9', 9); // poussée
+      c.fillStyle = '#4FC1E9'; c.font = '9px monospace'; c.textAlign = 'center';
+      c.fillText('POUSSÉE', -e[0] * 31, -e[1] * 31 + 3);
+      c.restore();
+    },
+    blueArrow(c, dx, dy, color, head) {
+      c.strokeStyle = color; c.fillStyle = color; c.lineWidth = 2.4;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(dx, dy); c.stroke();
+      const a = Math.atan2(dy, dx);
+      c.beginPath();
+      c.moveTo(dx + Math.cos(a) * head, dy + Math.sin(a) * head);
+      c.lineTo(dx + Math.cos(a + 2.5) * head, dy + Math.sin(a + 2.5) * head);
+      c.lineTo(dx + Math.cos(a - 2.5) * head, dy + Math.sin(a - 2.5) * head);
+      c.closePath(); c.fill();
     },
 
     updateWStats() {

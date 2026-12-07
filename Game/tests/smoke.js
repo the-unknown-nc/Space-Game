@@ -74,6 +74,10 @@ function check(name, cond) {
   const buildCost = p.mods.reduce((s, m) => s + m.def.price, 0);
   check(`build de départ chiffré exactement (${buildCost} $)`, Math.abs(buildCost - p.value) < 0.01);
   check('agrégats : 1 cœur, 2 moteurs, 300 UF, POUSSÉE > 0 (les moteurs poussent)', p.cores === 1 && p.engines === 2 && p.ufCap === 300 && p.thrust > 0);
+  /* LE CŒUR NE POUSSE JAMAIS : un vaisseau cœeurs+réservoirs sans moteur reste immobile */
+  const pCore = new SG.Ship({ isPlayer: true });
+  pCore.place(core, 19, 18); pCore.place(tank, 19, 20);
+  check('cœur seul (sans moteur) : poussée NULLE, aucun jet, il ne bouge pas', pCore.thrust === 0 && pCore.thrustVec.x === 0 && pCore.thrustVec.y === 0 && pCore.engines === 0);
   check('équilibre moteur : bras de couple ≈ 0 (moteurs symétriques, Newton)', Math.abs(p.torqueArmY) < 0.01);
   /* ORIENTATION des moteurs : rot change la direction de poussée (échappement opposé, Newton) */
   const pRot = new SG.Ship({ isPlayer: true });
