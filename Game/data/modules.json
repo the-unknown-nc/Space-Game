@@ -22,7 +22,7 @@
     "armor":  { "label": "Protection",   "color": "#8A8F98", "K": 4 },
     "radar":  { "label": "Radar",        "color": "#5FA052", "K": 8 },
     "jammer": { "label": "Brouilleur",   "color": "#7B5EA7", "K": 12 },
-    "energy": { "label": "Énergie",      "color": "#E3C13C", "K": 5 },
+    "engine": { "label": "Moteur",       "color": "#E3C13C", "K": 5 },
     "siphon": { "label": "Siphon",       "color": "#A98F6B", "K": 7 }
   },
   "axes": {
@@ -30,11 +30,11 @@
     "core":   { "sizes": [1, 2, 3], "variants": ["standard", "efficace", "brute"] },
     "tank":   { "sizes": [2, 3, 4], "variants": ["standard", "cuirassé", "baudruche"] },
     "shield": { "sizes": [1, 2, 3], "variants": ["standard", "rapide", "étendu"] },
-    "gun":    { "sizes": [1, 2, 3, 4], "ranges": [250, 400, 900, 1600, 2400], "angles": [0, 360], "precision": ["in-sight", "prédictif"] },
+    "gun":    { "sizes": [1, 2, 3, 4], "ranges": [250, 400, 900, 1600, 2400], "angles": [0, 360], "precision": ["in-sight", "prédictif"], "weapons": ["canon", "laser"] },
     "armor":  { "sizes": [1, 2], "variants": ["plaque", "caisson"] },
     "radar":  { "sizes": [1, 2], "variants": ["standard", "longue-vue"] },
     "jammer": { "sizes": [1, 2], "variants": ["voile", "fantôme"] },
-    "energy": { "sizes": [1, 2], "variants": ["pile", "réacteur"] },
+    "engine": { "sizes": [1, 2, 3], "variants": ["standard", "économique", "vectoriel"] },
     "siphon": { "sizes": [1, 2], "variants": ["standard", "turbo"] }
   }
 }

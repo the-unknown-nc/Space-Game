@@ -75,21 +75,22 @@
     }
 
     /* ---------- agrégats (recalculés à chaque changement) ---------- */
+    /* Le cœur alimente (il brûle le fuel) ; toute la POUSSÉE vient des moteurs posables.
+       Pas d'énergie, pas de W : le fuel est la seule ressource. */
     recompute() {
-      let mass = 0, thrust = 0, wBudget = 0, idleW = 0, ufCap = 0, cores = 0;
+      let mass = 0, thrust = 0, ufCap = 0, cores = 0, engines = 0;
       let shieldPool = 0, shieldRadius = 0, shieldRegen = 0, shieldBreak = 8;
       let radarRange = SG.CONFIG.DETECT_BASE, siphonRate = 8, value = 0, tankFuelType = 1, guns = [];
-      let torqueArm = 0; // somme (offset vertical du cœur × poussée) : désaxé = le vaisseau pivote (Newton)
+      let torqueArm = 0; // somme (offset latéral du moteur × poussée) : désaxé = le vaisseau pivote (Newton)
       for (const m of this.mods) {
         const d = m.def, ex = d.extra || {};
         mass += d.weight;
         value += d.price;
-        if (d.cat === 'core') {
-          thrust += ex.thrust; wBudget += ex.wGgen !== undefined ? ex.wGgen : ex.wGen; cores++; tankFuelType = Math.max(tankFuelType, ex.fuelType);
+        if (d.cat === 'core') { cores++; tankFuelType = Math.max(tankFuelType, ex.fuelType); }
+        if (d.cat === 'engine') {
+          thrust += ex.thrust; engines++;
           torqueArm += (m.gy + d.size[1] / 2 - this.H / 2) * ex.thrust; // bras de levier du moteur
         }
-        if (d.cat === 'energy') wBudget += ex.wGen;
-        idleW += d.wIdle;
         if (d.cat === 'tank') { ufCap += ex.cap; tankFuelType = Math.max(tankFuelType, 1); }
         if (d.cat === 'shield') { shieldPool += ex.pool; shieldRadius = Math.max(shieldRadius, ex.radius); shieldRegen += ex.regen; shieldBreak = Math.min(shieldBreak, ex.breakTime); }
         if (d.cat === 'radar') radarRange = Math.max(radarRange, SG.CONFIG.DETECT_BASE + ex.radarRange);
@@ -98,8 +99,7 @@
       }
       this.mass = Math.max(1, mass);
       this.thrust = thrust;
-      this.wBudget = wBudget;
-      this.idleW = idleW;
+      this.engines = engines;
       this.ufCap = ufCap;
       this.cores = cores;
       this.shieldMax = shieldPool;
@@ -214,6 +214,11 @@
 
     /* ---------- boucle par frame ---------- */
     update(world, dt, ctrl) {
+      /* garde anti-NaN : une position invalide ne doit jamais vider l'écran (vaisseau "fantôme") */
+      if (!isFinite(this.x) || !isFinite(this.y) || !isFinite(this.angle)) {
+        this.x = SG.CONFIG.MAP_W / 2; this.y = SG.CONFIG.MAP_H / 2;
+        this.vx = this.vy = this.av = 0; this.angle = 0;
+      }
       if (this.dead) { // épave : immobile, compte à rebours, disparition (SPEC §6)
         this.wreckTimer -= dt;
         if (this.wreckTimer <= 0) world.removeShip(this);
@@ -274,7 +279,7 @@
     }
 
     /* Les guns tirent en autonomie sur la cible : prédictif anticipe la trajectoire,
-       in-sight tire sur la position vue (SPEC §3.5). Le budget W limite le tir (rétrogradation). */
+       in-sight tire sur la position vue (SPEC §3.5). Canon = projectile, laser = rayon instantané. */
     fireGuns(world, dt) {
       for (const g of this.guns) {
         g.cd -= dt;
@@ -289,7 +294,6 @@
         let rel = absA - this.angle;
         while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
         if (g.def.coverage === null && Math.abs(rel) > 0.44) continue; // canon frontal : pas d'angle de couverture
-        if (this.idleW + g.def.wShot > this.wBudget) continue;         // manque de W : le gun ne tire pas
 
         let aimX, aimY;
         if (g.def.precision === 'predictive') {
@@ -300,7 +304,26 @@
         }
         const aa = Math.atan2(aimY - c.y, aimX - c.x);
         g.aim = aa;
-        world.addBullet(c.x, c.y, aa, g.def, this);
+        if (g.def.extra && g.def.extra.weapon === 'laser') {
+          /* LASER : rayon instantané (hitscan). Les tirs ENTRANTS cassent le bouclier,
+             les tirs SORTANTS passent le bouclier porteur (owner exclu du raycast). */
+          const jitter = g.def.precision === 'predictive' ? 0 : (Math.random() - 0.5) * 0.05;
+          const res = world.raycast(c.x, c.y, aa + jitter, g.def.range, this);
+          const ex = c.x + Math.cos(aa + jitter) * res.t, ey = c.y + Math.sin(aa + jitter) * res.t;
+          world.addBeam(c.x, c.y, ex, ey);
+          if (res.shield) {
+            const s = res.ship;
+            s.shieldPool -= g.def.damage;
+            if (s.shieldPool < 0) { s.shieldPool = 0; s.shieldBrokenT = s.shieldBreakTime; }
+            world.spawnParticles(ex, ey, 3, '#4FC1E9');
+          } else if (res.ship) {
+            const s = res.ship;
+            const px = s.x - Math.cos(aa + jitter) * s.radius() * 0.4, py = s.y - Math.sin(aa + jitter) * s.radius() * 0.4;
+            s.hit(world, px, py, g.def.damage, this, 0);
+          }
+        } else {
+          world.addBullet(c.x, c.y, aa, g.def, this);
+        }
         g.cd = 1 / Math.max(g.def.rate, 0.05);
       }
     }

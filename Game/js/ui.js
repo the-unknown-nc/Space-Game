@@ -52,7 +52,6 @@
       const burn = p.ufCap > 0 ? (p.lastBurn / p.ufCap * 100) : 0;
       $('h-fuel').textContent = `⛽ essence ${pct} % (${Math.round(uf)}/${p.ufCap} UF)`;
       $('h-burn').textContent = `conso fuel ${burn.toFixed(1)} %/s`;
-      $('h-w').textContent = `⚡ énergie ${Math.round(p.idleW)}/${p.wBudget} W`;
       $('h-speed').textContent = `${Math.round(Math.hypot(p.vx, p.vy))} px/s`;
       const st = w.dockedAt(p);
       $('h-dock').textContent = st ? `⚓ ${st.name} — [B] workshop · [M] marché` : '';
@@ -186,13 +185,12 @@
         if (m.damage) stats.push(`${m.damage} dmg × ${m.rate}/s`);
         if (m.range) stats.push(`${m.range}px`);
         if (m.precision) stats.push(m.precision === 'predictive' ? 'préd.' : 'in-sight');
+        if (m.extra.weapon === 'laser') stats.push('LASER');
         if (m.extra.thrust) stats.push(`poussée ${m.extra.thrust}`);
         if (m.extra.cap) stats.push(`${m.extra.cap} UF`);
         if (m.extra.pool) stats.push(`bouclier ${m.extra.pool}`);
         if (m.extra.radarRange) stats.push(`radar +${m.extra.radarRange}`);
         if (m.extra.siphonRate) stats.push(`${m.extra.siphonRate} UF/s`);
-        if (m.extra.wGen) stats.push(`+${m.extra.wGen} W`);
-        if (m.wIdle) stats.push(`${m.wIdle} W/min`);
         stats.push(`${m.weight}kg`, `${m.hp}PV`, `${m.size[0]}×${m.size[1]}`);
         el.innerHTML = `<div class="chip" style="background:${SG.CATS[m.cat].color}"></div>` +
           `<div class="mc-body"><b title="${m.name}">${m.name}</b><span class="mc-stats">${stats.join(' · ')}</span></div>` +
@@ -236,8 +234,8 @@
       if (!p) return;
       $('w-money').textContent = fmt$(w.money);
       $('w-stats').innerHTML =
-        `Masse <b>${Math.round(p.mass)} kg</b> · Poussée <b>${Math.round(p.thrust)}</b> · V max <b>${Math.round(p.vmax)} px/s</b><br>` +
-        `W <b>${Math.round(p.idleW)}/${p.wBudget}</b> · UF <b>${Math.round(p.fuel.pool + p.fuel.hot)}/${p.ufCap}</b> (type F${p.tankFuelType})<br>` +
+        `Masse <b>${Math.round(p.mass)} kg</b> · Poussée <b>${Math.round(p.thrust)}</b> (${p.engines} moteur${p.engines > 1 ? 's' : ''}) · V max <b>${Math.round(p.vmax)} px/s</b><br>` +
+        `UF <b>${Math.round(p.fuel.pool + p.fuel.hot)}/${p.ufCap}</b> (type F${p.tankFuelType})<br>` +
         `Cœurs <b>${p.cores}</b> (signature ${p.hasJammer ? 'brouillée' : SG.CONFIG.GRAY_SHADES[Math.max(0, Math.min(7, p.cores - 1))]}) · ` +
         `Radar <b>${Math.round(p.radarRange)}px</b> · Siphon <b>${p.siphonRate} UF/s</b><br>` +
         `Équilibre moteur <b style="color:${Math.abs(p.torqueArmY) > 2 ? '#D8574E' : '#69C25A'}">${Math.abs(p.torqueArmY) < 0.5 ? 'parfait' : (p.torqueArmY > 0 ? '+' : '') + p.torqueArmY.toFixed(1) + ' px'}</b>` +
@@ -265,22 +263,24 @@
       this.drawGrid();
     },
 
-    applyPreset(opts) { /* vaisseau de départ : exactement 10 $ de modules (SPEC §3.1) ; gratuit = secours */
+    applyPreset(opts) { /* vaisseau de départ : cœur + réservoir + 2 MOTEURS équilibrés (couple nul) + coques ; gratuit = secours */
       const free = !!(opts && opts.free);
       const p = this.game.player, w = this.world;
       const find = (cat, tier, incl) => SG.MODULES.find((m) => m.cat === cat && m.tier === tier && (!incl || incl(m)));
       const core = find('core', 0, (m) => m.extra.fuelType === 1 && m.size[0] === 1);
       const tank = find('tank', 0, (m) => m.size[0] === 2 && m.extra.cap === 300);
+      const engine = find('engine', 0, (m) => m.size[0] === 1 && m.name.includes('standard'));
       const hull = find('hull', 0, (m) => m.name.includes('standard'));
       while (p.mods.length) p.removeAt(p.mods[0].gx, p.mods[0].gy);
       if (!free) w.money = SG.CONFIG.START_MONEY;
-      const put = (def, x, y) => { if (free || w.money >= def.price) { p.place(def, x, y); if (!free) w.money -= def.price; } };
-      put(core, 19, 18); put(tank, 19, 20); // réservoir 2x2 : occupe (19..20, 20..21)
-      [[18, 18], [20, 18], [18, 19], [20, 19], [18, 20], [18, 21], [19, 22], [20, 22]].forEach(([x, y]) => put(hull, x, y));
+      const put = (def, x, y) => { if (def && (free || w.money >= def.price)) { p.place(def, x, y); if (!free) w.money -= def.price; } };
+      put(core, 19, 18); put(tank, 19, 20);           // cœur 1x2 (19..19, 18..19) · réservoir 2x2 (19..20, 20..21)
+      put(engine, 18, 19); put(engine, 21, 20);       // moteurs gy 19 / 20 : bras de couple nul
+      [[18, 18], [20, 18], [18, 20], [21, 19], [18, 21], [21, 21], [19, 22], [20, 22]].forEach(([x, y]) => put(hull, x, y));
       p.fuel.pool = Math.min(p.ufCap, 50); // réserve de démarrage offerte à la station
       p.initialMods = p.mods.length;
       this.drawGrid();
-      if (!opts || !opts.silent) this.toast('Vaisseau de départ assemblé (10 $) + 50 UF offertes', '#69C25A');
+      if (!opts || !opts.silent) this.toast(`Vaisseau de départ assemblé (${fmt$(p.value)}) + 50 UF offertes`, '#69C25A');
     },
 
     saveBuild() {
