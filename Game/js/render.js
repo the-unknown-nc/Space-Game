@@ -136,7 +136,6 @@
       ctx.save();
       ctx.translate(s.x, s.y); ctx.rotate(s.angle);
       if (s.dead) ctx.globalAlpha = 0.55;
-      if (s.thrusting && !s.dead) this.drawFlame(ctx, s, world); // le réacteur trahit la direction
       let gunIdx = 0; // s.guns est construit dans l'ordre des modules gun (recompute)
       for (const m of s.mods) {
         const d = m.def;
@@ -160,6 +159,7 @@
         }
         if (d.cat === 'tank') { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 0.5 / z; ctx.strokeRect(px + 0.5, py + 0.5, d.size[0] - 1, d.size[1] - 1); }
       }
+      if (s.thrusting && !s.dead) this.drawFlame(ctx, s, world); // par-dessus la coque : l'échappement part bien de derrière chaque moteur
       ctx.restore();
 
       /* fumée du réacteur */

@@ -46,13 +46,13 @@ hr { border: none; border-top: 1px solid #26262F; margin: 10px 0; }
 .w-filters select { flex: 1; }
 .w-filters input { width: 110px; }
 #plist { height: 470px; overflow-y: auto; border: 1px solid #26262F; background: #08080C;
-         display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; align-content: start; }
+         display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 7px; align-content: start; }
 /* carte module : puce couleur + nom + stats + prix */
-.mod-card { display: flex; align-items: center; gap: 5px; background: #10101A; border: 1px solid #1E1E2A;
-            cursor: pointer; font-size: 10px; padding: 4px 5px; overflow: hidden; }
+.mod-card { display: flex; align-items: center; gap: 6px; background: #10101A; border: 1px solid #1E1E2A;
+            cursor: pointer; font-size: 10px; padding: 6px 7px; min-height: 40px; overflow: hidden; }
 .mod-card:hover { background: #16161F; border-color: #3A3A4A; }
-.mod-card.sel { background: #1C1C28; border-color: #E8C15A; }
-.mod-card .chip { width: 8px; height: 22px; flex: none; }
+.mod-card.sel { background: #1C1C28; border-color: #E8C15A; box-shadow: 0 0 0 1px #E8C15A; }
+.mod-card .chip { width: 8px; height: 26px; flex: none; }
 .mod-card .mc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .mod-card b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; color: #DADAE2; }
 .mod-card .mc-stats { color: #7A7A85; font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
