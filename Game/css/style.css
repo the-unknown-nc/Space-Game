@@ -1,4 +1,4 @@
-/* style.css — UI pixel-art sobre : fond noir, panneau sombre, accents or/cyan. */
+/* style.css — UI pixel-art sobre : fond noir, panneau sombre, accents or/cyan. HUD minimal. */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #060609; font-family: monospace; color: #C8C8C8; }
 #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; cursor: crosshair; }
@@ -6,17 +6,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #060609; fon
 #minimap { position: fixed; top: 10px; right: 10px; background: #000; border: 1px solid #3A3A4A; z-index: 5; }
 #minimap-label { position: fixed; top: 190px; right: 10px; font-size: 10px; color: #6E6E6E; z-index: 5; }
 
-#hud { position: fixed; top: 10px; left: 10px; z-index: 5; font-size: 12px; line-height: 1.55;
-       background: rgba(6,6,9,0.75); border: 1px solid #26262F; padding: 8px 10px; min-width: 340px; }
-#hud b { color: #E8C15A; }
-#hud .hint { color: #55585E; font-size: 10px; margin-top: 4px; }
-#h-dock { color: #4FC1E9; }
+/* engrenage paramètres, à gauche de la mini-map */
+#gear { position: fixed; top: 10px; right: 196px; z-index: 6; font-size: 18px; line-height: 1;
+        padding: 6px 10px; background: rgba(6,6,9,0.8); }
+#gear:hover { border-color: #E8C15A; transform: rotate(30deg); }
+
+/* HUD minimal : essence %, conso fuel %/s, énergie W, vitesse */
+#hud { position: fixed; top: 10px; left: 10px; z-index: 5; font-size: 12px; line-height: 1.6;
+       background: rgba(6,6,9,0.72); border: 1px solid #26262F; padding: 7px 10px; }
+#h-fuel { color: #E8C15A; }
+#h-burn { color: #B87A4A; }
+#h-w { color: #4FC1E9; }
+#h-speed { color: #6E6E6E; font-size: 11px; }
+#h-dock { color: #69C25A; font-size: 11px; }
 
 #toasts { position: fixed; bottom: 14px; right: 14px; z-index: 6; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .toast { background: rgba(10,10,15,0.92); border: 1px solid #E8C15A; padding: 6px 10px; font-size: 12px; max-width: 420px; }
 
 .panel { position: fixed; z-index: 10; top: 50%; left: 50%; transform: translate(-50%, -50%);
-         background: #0D0D14; border: 2px solid #3A3A4A; padding: 14px 16px; max-width: 92vw; box-shadow: 0 0 40px #000; }
+         background: #0D0D14; border: 2px solid #3A3A4A; padding: 14px 16px; max-width: 94vw; max-height: 94vh; overflow: auto; box-shadow: 0 0 40px #000; }
 .panel h2 { margin: 0 0 10px; font-size: 14px; color: #E8C15A; letter-spacing: 1px; }
 .panel.hidden { display: none; }
 .x { float: right; background: none; border: none; color: #9A9A9A; cursor: pointer; font-size: 14px; }
@@ -25,24 +33,39 @@ button { background: #1A1A24; color: #C8C8C8; border: 1px solid #3A3A4A; padding
 button:hover { border-color: #E8C15A; color: #fff; }
 button.primary { border-color: #69C25A; color: #69C25A; }
 select, input { background: #12121A; color: #C8C8C8; border: 1px solid #3A3A4A; padding: 4px 6px; font-family: monospace; font-size: 11px; }
-.small { font-size: 10px; color: #6E6E6E; margin: 6px 0; }
+.small { font-size: 10px; color: #6E6E6E; margin: 0 0 0 6px; }
+hr { border: none; border-top: 1px solid #26262F; margin: 10px 0; }
 
+/* workshop */
 .w-flex { display: flex; gap: 14px; }
 #wscan { border: 1px solid #3A3A4A; background: #0A0A0F; cursor: pointer; }
 .w-hint { font-size: 10px; color: #6E6E6E; margin-top: 4px; }
-.w-right { width: 380px; display: flex; flex-direction: column; }
-.w-filters { display: flex; gap: 6px; margin-bottom: 6px; }
-.w-filters select, .w-filters input { flex: 1; min-width: 0; }
-#plist { height: 320px; overflow-y: auto; border: 1px solid #26262F; background: #08080C; }
-.mod-item { padding: 5px 8px; border-left: 3px solid #555; border-bottom: 1px solid #12121A; cursor: pointer; font-size: 11px; }
-.mod-item:hover { background: #14141C; }
-.mod-item.sel { background: #1C1C28; outline: 1px solid #E8C15A; }
-.mod-item .price { color: #E8C15A; }
-.mod-item small { color: #7A7A85; }
+.w-right { width: 430px; display: flex; flex-direction: column; }
+.w-filters { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
+.w-filters select, .w-filters input { min-width: 0; }
+.w-filters select { flex: 1; }
+.w-filters input { width: 110px; }
+#plist { height: 470px; overflow-y: auto; border: 1px solid #26262F; background: #08080C;
+         display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; align-content: start; }
+/* carte module : puce couleur + nom + stats + prix */
+.mod-card { display: flex; align-items: center; gap: 5px; background: #10101A; border: 1px solid #1E1E2A;
+            cursor: pointer; font-size: 10px; padding: 4px 5px; overflow: hidden; }
+.mod-card:hover { background: #16161F; border-color: #3A3A4A; }
+.mod-card.sel { background: #1C1C28; border-color: #E8C15A; }
+.mod-card .chip { width: 8px; height: 22px; flex: none; }
+.mod-card .mc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mod-card b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; color: #DADAE2; }
+.mod-card .mc-stats { color: #7A7A85; font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mod-card .price { color: #E8C15A; font-size: 10px; flex: none; }
 .w-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
 .w-stats { margin-top: 10px; font-size: 11px; line-height: 1.6; color: #9A9A9A; }
 .w-stats b { color: #C8C8C8; }
 #market { width: 460px; }
 #market .w-actions { margin-top: 12px; }
-#help { width: 520px; }
+
+/* paramètres ⚙ + aide */
+#help { width: 560px; }
+.s-grid { display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
+.s-grid label { display: flex; align-items: center; gap: 8px; }
+.s-grid input[type="range"] { flex: 1; }
 #help ul { padding-left: 18px; font-size: 12px; line-height: 1.7; }
