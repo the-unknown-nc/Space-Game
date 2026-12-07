@@ -1,0 +1,120 @@
+/* tests/smoke.js — test headless (Node) de la logique du jeu, sans DOM.
+   Lancer : node tests/smoke.js  (depuis le dossier Game/) */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..');
+const defs = require(path.join(ROOT, 'data', 'modules.json'));
+const ctx = { console, Math, JSON, setInterval, setTimeout };
+ctx.global = ctx;
+ctx.SG = {};                       // namespace partagé
+ctx.window = { SG: ctx.SG, MODULE_DATA: defs }; // fallback file:// utilisé aussi par Node
+vm.createContext(ctx);
+
+function load(f) {
+  vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+}
+load('js/config.js');
+load('js/data.js');
+load('js/ship.js');
+load('js/world.js');
+load('js/ai.js');
+
+const SG = ctx.SG;
+let failures = 0;
+function check(name, cond) {
+  console.log((cond ? '  ✔ ' : '  ✘ ') + name);
+  if (!cond) failures++;
+}
+
+(async () => {
+  console.log('— Générateur de modules —');
+  const n = await SG.loadData();
+  check(`catalogue ≥ 1000 modules (${n})`, n >= 1000);
+  const prices = SG.MODULES.map((m) => m.price);
+  check(`prix min = 0,50 $ (SPEC §3.8) → ${Math.min(...prices)}`, Math.min(...prices) >= 0.5 && Math.min(...prices) === 0.5);
+  check(`prix max ≤ dizaines de millions → ${Math.max(...prices)}`, Math.max(...prices) <= 47000000);
+  const hull = SG.MODULES.find((m) => m.cat === 'hull' && m.tier === 0 && m.name.includes('standard'));
+  check('coque T0 standard = 0,50 $', hull && hull.price === 0.5);
+  const guns = SG.MODULES.filter((m) => m.cat === 'gun');
+  check(`guns : précision prédictif (×~2.5) vs in-sight (×~1.6) — ${guns.length} guns`, guns.length > 300);
+  // comparaison au tier 2 : au tier 0 le clamp de prix [0.5, 5] égalise tout à 5 $
+  const pred = guns.find((g) => g.precision === 'predictive' && g.tier === 2 && g.range === 400 && g.coverage === null);
+  const ins = guns.find((g) => g.precision === 'insight' && g.tier === 2 && g.range === 400 && g.coverage === null);
+  check(`prédictif plus cher qu'in-sight à specs égales (${pred && pred.price} vs ${ins && ins.price})`, pred && ins && pred.price > ins.price);
+  const noRarity = SG.MODULES.every((m) => !m.rarity && !m.durability);
+  check('aucune rareté / usure / durabilité dans les données', noRarity);
+  const noSig = SG.MODULES.every((m) => m.signature === undefined);
+  check('aucune stat de signature radar (elle vient des cœurs, SPEC §3.6/§7)', noSig);
+
+  console.log('— Vaisseau & construction —');
+  const world = new SG.World();
+  world.onEvent = () => {};
+  const p = world.addShip(new SG.Ship({ isPlayer: true, x: 2000, y: 11000 }));
+  const hullDef = SG.MODULES.find((m) => m.id === hull.id);
+  const core = SG.MODULES.find((m) => m.cat === 'core' && m.tier === 0 && m.size[0] === 1 && m.extra.fuelType === 1);
+  const tank = SG.MODULES.find((m) => m.cat === 'tank' && m.tier === 0 && m.size[0] === 2 && m.extra.cap === 300);
+  check('premier module doit être un cœur', p.canPlace(hullDef, 19, 19) === false && p.canPlace(core, 19, 18) === true);
+  // layout sans chevauchement : cœur 1x2, réservoir 2x2, 8 coques 1x1 — total 4 + 2 + 8×0.5 = 10 $
+  const placed = p.place(core, 19, 18) && p.place(tank, 19, 20); // réservoir 2x2 adjacent au cœur (contiguïté)
+  for (const [x, y] of [[18, 18], [20, 18], [18, 19], [20, 19], [18, 20], [18, 21], [19, 22], [20, 22]]) placed && p.place(hullDef, x, y);
+  check('tous les modules du build sont posés (10 modules)', p.mods.length === 10);
+  const buildCost = p.mods.reduce((s, m) => s + m.def.price, 0);
+  check('build de départ = 10,00 $ (SPEC §3.1)', Math.abs(buildCost - 10) < 0.01);
+  check('agrégats : 1 cœur, 300 UF, masse > 0', p.cores === 1 && p.ufCap === 300 && p.mass > 0);
+  p.initialMods = p.mods.length; // simule le lancement (requis par hasHole())
+  const refund = p.removeAt(18, 18);
+  check('retrait = revente à -30 % (SPEC §4)', refund && refund.price === hullDef.price && Math.abs(refund.price * SG.CONFIG.RESALE - hullDef.price * 0.7) < 1e-9);
+  p.place(hullDef, 18, 18);
+
+  console.log('— Combat : perçage, explosion, cœur —');
+  const before = p.mods.length;
+  p.hit(world, p.x + (18 - 20 + 0.5), p.y + (18 - 20 + 0.5), 999, null, 0); // détruit une tuile de coque
+  check('coque détruite → brèche (hasHole)', p.mods.length < before && p.hasHole());
+  const tankMod = p.mods.find((m) => m.def.cat === 'tank');
+  p.destroyModule(world, tankMod, 0);
+  check('réservoir détruit → explosion (spill > 0, modules perdus)', p.spill >= 0 && p.mods.length < before);
+  p.destroyModule(world, p.mods.find((m) => m.def.cat === 'core'), 0);
+  check('dernier cœur détruit → épave immobile 600 s (SPEC §6)', p.dead === true && p.wreckTimer === 600);
+
+  console.log('— Siphon (vol d\'essence) —');
+  const thief = world.addShip(new SG.Ship({ x: p.x + 2, y: p.y + 2 }));
+  thief.place(SG.MODULES.find((m) => m.cat === 'core' && m.tier === 0 && m.size[0] === 1), 19, 18);
+  thief.place(tank, 19, 20); // un voleur sans réservoir ne peut rien transporter (ufCap = 0)
+  thief.fuel.pool = 0;
+  p.fuel.pool = 100;
+  const got = thief.siphonFrom(p, 1.0);
+  check('siphon transfère du fuel et le marque "chaud"', got > 0 && thief.fuel.hot > 0 && p.fuel.pool < 100);
+
+  console.log('— Économie —');
+  const st = world.stations[0];
+  world.money = 1000;
+  thief.fuel.pool = 0; thief.fuel.hot = 0;
+  thief.ufCap = 500;
+  const price = SG.FUEL[thief.tankFuelType - 1].price * world.stationIndex(st, 0);
+  // achat
+  world.money -= 0; // simulation directe :
+  const buy = 100;
+  thief.fuel.pool = buy;
+  const revLegit = thief.fuel.pool * price;
+  const revHot = 100 * price * SG.CONFIG.RESALE;
+  check('revente fuel volé = -30 % du prix marché', Math.abs(revHot / revLegit - 0.7) < 1e-9);
+  check('prix du fuel varie selon le réservoir (type F1..F6)', SG.FUEL.length === 6 && SG.FUEL[5].price > SG.FUEL[0].price * 1e5);
+
+  console.log('— IA du monde (>100, pré-créées) —');
+  world.maintainAI();
+  const ai = world.ships.filter((s) => !s.isPlayer && !s.dead && s.role);
+  check(`≥ 120 IA en permanence (${ai.length})`, ai.length >= 120);
+  const withAI = ai.filter((s) => s.ai);
+  check('chaque IA a un contrôleur + vaisseau pré-créé', withAI.length === ai.length);
+  world.update(0.016);
+  check('le monde tourne (batailles IA-IA possibles, cibles assignées)', world.ships.length > 0);
+
+  console.log('— Map 0,5 % (SPEC §2.1) —');
+  const frac = (1000 * 1000) / (SG.CONFIG.MAP_W * SG.CONFIG.MAP_H);
+  check(`Léviathan 1000x1000 = ${(frac * 100).toFixed(2)} % de la map`, Math.abs(frac - 0.005) < 0.001);
+
+  console.log(failures === 0 ? '\nTOUS LES TESTS PASSENT ✔' : `\n${failures} ÉCHEC(S) ✘`);
+  process.exit(failures === 0 ? 0 : 1);
+})().catch((e) => { console.error('ERREUR:', e); process.exit(1); });

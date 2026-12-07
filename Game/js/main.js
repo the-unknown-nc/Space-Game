@@ -1,0 +1,182 @@
+/* main.js — amorçage : données → monde → joueur → boucle de jeu, entrées, sauvegarde. */
+(function () {
+  const SG = (typeof window !== 'undefined') ? (window.SG = window.SG || {}) : (global.SG = global.SG || {});
+
+  const game = {
+    world: null, player: null, cam: { x: 0, y: 0, z: 2 },
+    paused: false, keys: {}, builds: {}, saveTimer: 0, ui: null, minimapGlobal: false,
+  };
+  SG.game = game;
+
+  /* ---------- sauvegarde (localStorage) ---------- */
+  game.saveBuilds = function () { try { localStorage.setItem('sg_builds_v1', JSON.stringify(game.builds)); } catch (e) {} };
+  game.loadBuilds = function () { try { game.builds = JSON.parse(localStorage.getItem('sg_builds_v1') || '{}'); } catch (e) { game.builds = {}; } };
+  game.autosave = function () {
+    const p = game.player; if (!p || p.dead) return;
+    try {
+      localStorage.setItem('sg_save_v1', JSON.stringify({
+        money: game.world.money, x: p.x, y: p.y, angle: p.angle,
+        fuel: p.fuel, mods: p.mods.map((m) => ({ id: m.def.id, gx: m.gx, gy: m.gy }))
+      }));
+    } catch (e) {}
+  };
+  game.tryLoad = function () {
+    try {
+      const raw = localStorage.getItem('sg_save_v1');
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      const p = new SG.Ship({ isPlayer: true, x: d.x, y: d.y, angle: d.angle });
+      for (const rec of d.mods) { const def = SG.MODULE_BY_ID[rec.id]; if (def && p.canPlace(def, rec.gx, rec.gy)) p.place(def, rec.gx, rec.gy); }
+      p.initialMods = p.mods.length;
+      p.fuel = d.fuel || { pool: 0, hot: 0 };
+      game.world.money = d.money !== undefined ? d.money : SG.CONFIG.START_MONEY;
+      game.player = game.world.addShip(p);
+      return p.mods.length > 0;
+    } catch (e) { return false; }
+  };
+
+  /* ---------- joueur ---------- */
+  game.newPlayer = function (x, y) {
+    const p = game.world.addShip(new SG.Ship({ isPlayer: true, x, y }));
+    p.initialMods = 0;
+    game.player = p;
+    return p;
+  };
+  game.respawnPlayer = function () {
+    const old = game.player;
+    const n = game.world.nearestStation(old ? old.x : SG.CONFIG.MAP_W / 2, old ? old.y : SG.CONFIG.MAP_H / 2);
+    const p = game.newPlayer(n.st.x + 120, n.st.y + 120);
+    p.initialMods = 0;
+    game.ui.applyPreset({ free: true }); // vaisseau de secours pré-assemblé, offert (l'argent du joueur est conservé)
+    game.world.money = Math.max(game.world.money, 0);
+    game.ui.toast('Vaisseau de secours prêt à la station ' + n.st.name, '#69C25A');
+  };
+
+  /* ---------- entrées ---------- */
+  function bindInput() {
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') e.preventDefault();
+      game.keys[e.key.toLowerCase()] = true;
+      const w = game.world, ui = game.ui;
+      if (e.key === 'Escape') { ui.closeAll(); return; }
+      if (game.paused && e.key !== 'b' && e.key !== 'm' && e.key !== 'h') return;
+      const p = game.player;
+      if (e.key === 'Tab') { game.minimapGlobal = !game.minimapGlobal; }
+      if (!p || p.dead) return;
+      if (e.key.toLowerCase() === 'b') {
+        const st = w.dockedAt(p);
+        if (!st) { ui.toast('Il faut être amarré à une station pour ouvrir le workshop', '#D8574E'); return; }
+        if (document.getElementById('workshop').classList.contains('hidden')) { game.paused = true; ui.openWorkshop(); } else ui.closeAll();
+      }
+      if (e.key.toLowerCase() === 'm') {
+        const st = w.dockedAt(p);
+        if (!st) { ui.toast('Il faut être amarré à une station pour ouvrir le marché', '#D8574E'); return; }
+        if (document.getElementById('market').classList.contains('hidden')) { game.paused = true; ui.openMarket(); } else ui.closeAll();
+      }
+      if (e.key.toLowerCase() === 'h') ui.toggleHelp();
+      if (e.key === '+' || e.key === '=') game.cam.z = Math.min(4, game.cam.z * 1.15);
+      if (e.key === '-') game.cam.z = Math.max(0.75, game.cam.z / 1.15);
+    });
+    window.addEventListener('keyup', (e) => { game.keys[e.key.toLowerCase()] = false; });
+
+    /* clic : désigner une cible (les guns tirent en autonomie) */
+    const cv = document.getElementById('game');
+    cv.addEventListener('mousedown', (e) => {
+      if (game.paused) return;
+      const wx = (e.clientX - cv.clientWidth / 2) / game.cam.z + game.cam.x;
+      const wy = (e.clientY - cv.clientHeight / 2) / game.cam.z + game.cam.y;
+      let best = null, bd = 40 / game.cam.z;
+      for (const s of game.world.ships) {
+        if (s === game.player || s.dead) continue;
+        const d = Math.hypot(s.x - wx, s.y - wy);
+        if (d < bd + s.radius()) { bd = d; best = s; }
+      }
+      if (best) { game.player.target = best; game.ui.toast('Cible désignée : ' + best.name, '#C74A44'); }
+    });
+  }
+
+  /* ---------- contrôles joueur ---------- */
+  function playerCtrl() {
+    const k = game.keys, p = game.player;
+    const ctrl = { thrust: 0, turn: 0 };
+    if (k['z'] || k['w'] || k['arrowup']) ctrl.thrust = 1;
+    if (k['s'] || k['arrowdown']) ctrl.thrust = -0.5;
+    if (k['q'] || k['a'] || k['arrowleft']) ctrl.turn = -1;
+    if (k['d'] || k['arrowright']) ctrl.turn = 1;
+    return ctrl;
+  }
+
+  /* ---------- siphon : touche F maintenue ---------- */
+  function siphon(dt) {
+    const p = game.player;
+    if (!p || p.dead || !game.keys['f']) return;
+    let best = null, bd = 60;
+    for (const s of game.world.ships) {
+      if (s === p) continue;
+      const d = Math.hypot(s.x - p.x, s.y - p.y) - s.radius();
+      if (d < bd && (s.dead || s.hasHole())) { bd = d; best = s; } // épave OU coque percée (SPEC §5-6)
+    }
+    if (!best) return;
+    const amt = p.siphonFrom(best, dt);
+    if (amt > 0 && Math.random() < 0.1) game.ui.toast(`Siphonage... +${amt.toFixed(0)} UF (volé)`, '#A98F6B');
+  }
+
+  /* ---------- boucle ---------- */
+  let lastT = 0;
+  function loop(t) {
+    const dt = Math.min(0.05, (t - lastT) / 1000 || 0.016);
+    lastT = t;
+    const w = game.world;
+
+    if (!game.paused) {
+      w.playerCtrl = playerCtrl();
+      w.update(dt);
+      siphon(dt);
+      game.saveTimer += dt;
+      if (game.saveTimer > 10) { game.saveTimer = 0; game.autosave(); }
+    }
+
+    /* caméra : suit le joueur (ou son épave) */
+    if (game.player) { game.cam.x = game.player.x; game.cam.y = game.player.y; }
+
+    const cv = document.getElementById('game');
+    if (cv.width !== cv.clientWidth) { cv.width = cv.clientWidth; cv.height = cv.clientHeight; }
+    SG.Render.draw(cv.getContext('2d'), w, game.cam, cv.width, cv.height);
+    SG.Render.drawMinimap(document.getElementById('minimap').getContext('2d'), w, game.player, game.minimapGlobal);
+    game.ui.updateHUD();
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- amorçage ---------- */
+  async function boot() {
+    const count = await SG.loadData();
+    console.log(`[Space-Game] ${count} modules générés depuis data/modules.json`);
+    if (count < 1000) throw new Error('Le catalogue doit contenir plus de 1000 modules (SPEC §3.3)');
+
+    game.world = new SG.World();
+    game.world.onEvent = (msg, color) => game.ui && game.ui.toast(msg, color);
+    game.world.onRescue = () => game.respawnPlayer();
+    game.loadBuilds();
+
+    const uiReady = new Promise((res) => { window.addEventListener('DOMContentLoaded', res); if (document.readyState !== 'loading') res(); });
+    await uiReady;
+    game.ui = SG.UI; game.ui.init(game);
+
+    if (!game.tryLoad()) {
+      const st = game.world.stations[0];
+      game.newPlayer(st.x + 120, st.y + 120);
+      game.cam.x = game.player.x; game.cam.y = game.player.y;
+      game.paused = true;
+      game.ui.openWorkshop();
+      game.ui.toast('Bienvenue. Tu as 10 $ : assemble ton vaisseau (cœur + réservoir + coque), puis [Lancer]. Aucun objectif — le monde est à toi.', '#E8C15A');
+    }
+    game.world.maintainAI();
+
+    bindInput();
+    requestAnimationFrame(loop);
+  }
+
+  boot().catch((e) => {
+    document.body.innerHTML = `<pre style="color:#D8574E;font-family:monospace;padding:20px">Erreur de lancement : ${e.message}\n${e.stack || ''}</pre>`;
+  });
+})();
