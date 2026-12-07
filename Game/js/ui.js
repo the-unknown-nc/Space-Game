@@ -24,6 +24,7 @@
       this.filterMax = '';
       this.filterPrec = 'all';
       this.hover = null;
+      this.ghostRot = 0;                   // orientation du moteur en surimpression (R/T dans l'atelier)
       this.cell = 16;                      // zoom de la grille workshop (6..40, molette)
       this.vx = 0; this.vy = 0;            // coin de vue (pan) en cases
       this.pan = null;                     // drag clic droit en cours
@@ -133,6 +134,25 @@
       }, { passive: false });
 
       this.renderPalette();
+
+      /* R / T dans l'atelier : orienter un moteur (posé sous le curseur, sinon le fantôme) */
+      window.addEventListener('keydown', (e) => {
+        if ($('workshop').classList.contains('hidden')) return;
+        const k = e.key.toLowerCase();
+        if (k !== 'r' && k !== 't') return;
+        const dir = k === 'r' ? 1 : -1;
+        const p = this.game.player;
+        if (p && this.hover && !p.dead) {
+          const idx = p.occ[p.key(this.hover.gx, this.hover.gy)];
+          if (idx >= 0 && p.mods[idx].def.cat === 'engine') {
+            const m = p.mods[idx];
+            m.rot = ((m.rot + dir) % 4 + 4) % 4;
+            p.recompute(); this.drawGrid();
+            return;
+          }
+        }
+        if (this.selModule && this.selModule.cat === 'engine') { this.ghostRot = ((this.ghostRot + dir) % 4 + 4) % 4; this.drawGrid(); }
+      });
     },
 
     clampView() {
@@ -202,7 +222,11 @@
         el.innerHTML = `<div class="chip" style="background:${SG.CATS[m.cat].color}"></div>` +
           `<div class="mc-body"><b title="${m.name}">${m.name}</b><span class="mc-stats">${stats.join(' · ')}</span></div>` +
           `<span class="price">${fmt$(m.price)}</span>`;
-        el.onclick = () => { this.selModule = m; this.renderPalette(); this.drawGrid(); };
+        el.onclick = () => {
+          this.selModule = m;
+          if (m.cat === 'engine') this.toast('R/T : orientation du moteur — flèche ORANGE = échappement, flèche BLEUE = poussée', '#E3C13C');
+          this.renderPalette(); this.drawGrid();
+        };
         list.appendChild(el);
       }
     },
@@ -228,12 +252,77 @@
         ctx.strokeRect(m.gx * cell + 1.5, m.gy * cell + 1.5, m.def.size[0] * cell - 3, m.def.size[1] * cell - 3);
         if (m.hp < m.def.hp * 0.55) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(m.gx * cell + 1, m.gy * cell + 1, m.def.size[0] * cell - 2, m.def.size[1] * cell - 2); }
       }
+      /* flèches d'orientation sur les moteurs DÉJÀ posés (orange = échappement, bleu = poussée) */
+      for (const m of p.mods) {
+        if (m.def.cat !== 'engine') continue;
+        const cx = (m.gx + m.def.size[0] / 2) * cell, cy = (m.gy + m.def.size[1] / 2) * cell;
+        this.drawEngineArrows(ctx, cx, cy, m.rot || 0, cell * 0.9);
+      }
+      /* FANTÔME BLEU : aperçu du module AVANT placement + comment il agira (demande joueur) */
       if (this.hover && this.selModule && !p.dead) {
-        const ok = p.canPlace(this.selModule, this.hover.gx, this.hover.gy) && this.world.money >= this.selModule.price;
-        ctx.fillStyle = ok ? 'rgba(105,194,90,0.55)' : 'rgba(216,87,78,0.55)';
-        ctx.fillRect(this.hover.gx * cell + 1, this.hover.gy * cell + 1, this.selModule.size[0] * cell - 2, this.selModule.size[1] * cell - 2);
+        const def = this.selModule, ex = def.extra || {};
+        const ok = p.canPlace(def, this.hover.gx, this.hover.gy) && this.world.money >= def.price;
+        const cx = (this.hover.gx + def.size[0] / 2) * cell, cy = (this.hover.gy + def.size[1] / 2) * cell;
+        ctx.fillStyle = 'rgba(79,193,233,0.40)';
+        ctx.fillRect(this.hover.gx * cell + 1, this.hover.gy * cell + 1, def.size[0] * cell - 2, def.size[1] * cell - 2);
+        ctx.strokeStyle = ok ? 'rgba(105,194,90,0.95)' : 'rgba(216,87,78,0.95)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(this.hover.gx * cell + 1, this.hover.gy * cell + 1, def.size[0] * cell - 2, def.size[1] * cell - 2);
+        ctx.font = `${Math.max(9, cell * 0.55)}px monospace`; ctx.textAlign = 'center';
+        if (def.cat === 'engine') {
+          this.drawEngineArrows(ctx, cx, cy, this.ghostRot, cell * 1.6);
+        } else if (def.cat === 'gun') {
+          const rng = Math.min(def.range / 32, 26) * cell; // portée à l'échelle 1/32
+          ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(199,74,68,0.85)'; ctx.lineWidth = 1.2;
+          if (def.coverage === null) { // frontal : cône ±0,44 rad vers l'avant du vaisseau (+x)
+            ctx.beginPath(); ctx.arc(cx, cy, rng, -0.44, 0.44); ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(-0.44) * rng, cy + Math.sin(-0.44) * rng); ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(0.44) * rng, cy + Math.sin(0.44) * rng); ctx.stroke();
+          } else { // tourelle 360°
+            ctx.beginPath(); ctx.arc(cx, cy, rng, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#C74A44'; ctx.fillText(`${def.range}px`, cx, cy - rng - 3);
+        } else if (def.cat === 'shield') {
+          ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(79,193,233,0.8)'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(cx, cy, Math.min(ex.radius, 26) * cell, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#4FC1E9'; ctx.fillText(`bulle ${ex.radius}px`, cx, cy - Math.min(ex.radius, 26) * cell - 3);
+        } else if (def.cat === 'radar') {
+          ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(95,160,82,0.8)'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(cx, cy, Math.min(ex.radarRange / 32, 26) * cell, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#5FA052'; ctx.fillText(`radar +${ex.radarRange}`, cx, cy - Math.min(ex.radarRange / 32, 26) * cell - 3);
+        } else if (def.cat === 'siphon') {
+          ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(169,143,107,0.85)'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(cx, cy, 3.75 * cell, 0, Math.PI * 2); ctx.stroke(); // portée réelle 60 px
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#A98F6B'; ctx.fillText(`${ex.siphonRate} UF/s`, cx, cy - 3.75 * cell - 3);
+        } else if (def.cat === 'core') {
+          ctx.fillStyle = '#F2E9DC'; ctx.fillText(`+${ex.wGen} W`, cx, cy - 6);
+        } else if (def.cat === 'tank') {
+          ctx.fillStyle = '#E0863C'; ctx.fillText(`${ex.cap >= 1000 ? Math.round(ex.cap / 100) / 10 + 'k' : ex.cap} UF`, cx, cy - 6);
+        }
+        ctx.textAlign = 'left';
       }
       this.updateWStats();
+    },
+
+    /* flèches moteur : orange = ÉCHAPPEMENT (sens du jet), bleue = POUSSÉE (opposée, Newton) */
+    drawEngineArrows(ctx, cx, cy, rot, L) {
+      const e = SG.ENGINE_EXHAUST[rot || 0];
+      const arrow = (dx, dy, color) => {
+        const px = cx + dx * L, py = cy + dy * L;
+        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px + dx * 4, py + dy * 4);
+        ctx.lineTo(px - dx * 4 - dy * 3.5, py - dy * 4 + dx * 3.5);
+        ctx.lineTo(px - dx * 4 + dy * 3.5, py - dy * 4 - dx * 3.5);
+        ctx.closePath(); ctx.fill();
+      };
+      arrow(e[0], e[1], '#FF9C3C');
+      arrow(-e[0], -e[1], '#4FC1E9');
     },
 
     updateWStats() {
@@ -257,7 +346,7 @@
       const p = this.game.player, w = this.world;
       if (!p || !this.selModule || !this.hover || p.dead) return;
       if (w.money < this.selModule.price) { this.toast(`Fonds insuffisants : il manque ${fmt$(this.selModule.price - w.money)} (solde ${fmt$(w.money)})`, '#D8574E'); return; }
-      const mod = p.place(this.selModule, this.hover.gx, this.hover.gy);
+      const mod = p.place(this.selModule, this.hover.gx, this.hover.gy, this.ghostRot);
       if (!mod) { this.toast('Placement invalide (chevauchement / non contigu / hors zone)', '#D8574E'); return; }
       w.money -= this.selModule.price;
       this.drawGrid();
@@ -298,7 +387,7 @@
       if (!p.mods.length) { this.toast('Vaisseau vide', '#D8574E'); return; }
       const name = prompt('Nom du build :', 'Build ' + (Object.keys(this.game.builds).length + 1));
       if (!name) return;
-      this.game.builds[name] = p.mods.map((m) => ({ id: m.def.id, gx: m.gx, gy: m.gy }));
+      this.game.builds[name] = p.mods.map((m) => ({ id: m.def.id, gx: m.gx, gy: m.gy, rot: m.rot || 0 }));
       this.game.saveBuilds();
       this.refreshBuildList();
       this.toast(`Build « ${name} » sauvegardé`, '#69C25A');
@@ -311,7 +400,7 @@
       for (const rec of data) {
         const def = SG.MODULE_BY_ID[rec.id];
         if (!def) continue;
-        if (w.money >= def.price && p.canPlace(def, rec.gx, rec.gy)) { p.place(def, rec.gx, rec.gy); w.money -= def.price; }
+        if (w.money >= def.price && p.canPlace(def, rec.gx, rec.gy)) { p.place(def, rec.gx, rec.gy, rec.rot); w.money -= def.price; }
       }
       p.initialMods = p.mods.length;
       this.drawGrid();

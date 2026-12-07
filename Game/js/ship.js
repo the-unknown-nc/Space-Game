@@ -6,6 +6,11 @@
 
   let SHIP_SEQ = 1;
   const r2 = (n) => Math.round(n * 100) / 100;
+  /* sens d'un MOTEUR (rot 0..3) : direction de l'ÉCHAPPEMENT en repère vaisseau.
+     rot 0 = vers l'arrière (-x, poussée avant) · 1 = vers le haut · 2 = vers l'avant · 3 = vers le bas.
+     La POUSSÉE est toujours opposée à l'échappement (Newton). */
+  const EXHAUST = [[-1, 0], [0, -1], [1, 0], [0, 1]];
+  SG.ENGINE_EXHAUST = EXHAUST;
 
   class Ship {
     constructor(o) {
@@ -50,9 +55,9 @@
       return touches;                                        // contiguïté ensuite
     }
 
-    place(def, gx, gy) {
+    place(def, gx, gy, rot) {
       if (!this.canPlace(def, gx, gy)) return null;
-      const mod = { def, gx, gy, hp: def.hp };
+      const mod = { def, gx, gy, hp: def.hp, rot: def.cat === 'engine' ? ((rot || 0) % 4 + 4) % 4 : 0 };
       const idx = this.mods.length;
       this.mods.push(mod);
       for (let y = gy; y < gy + def.size[1]; y++) for (let x = gx; x < gx + def.size[0]; x++) this.occ[this.key(x, y)] = idx;
@@ -82,15 +87,18 @@
       let mass = 0, thrustRaw = 0, wSupply = 0, wDemand = 0, ufCap = 0, cores = 0, engines = 0;
       let shieldPool = 0, shieldRadius = 0, shieldRegen = 0, shieldBreak = 8;
       let radarRange = SG.CONFIG.DETECT_BASE, siphonRate = 8, value = 0, tankFuelType = 1, guns = [];
-      let torqueArm = 0; // somme (offset latéral du moteur × poussée) : désaxé = le vaisseau pivote (Newton)
+      let Fx = 0, Fy = 0, torque = 0; // poussée vectorielle + couple, en repère vaisseau (Newton)
       for (const m of this.mods) {
         const d = m.def, ex = d.extra || {};
         mass += d.weight;
         value += d.price;
         if (d.cat === 'core') { cores++; wSupply += ex.wGen; tankFuelType = Math.max(tankFuelType, ex.fuelType); }
         if (d.cat === 'engine') {
-          thrustRaw += ex.thrust; wDemand += ex.wNeed; engines++;
-          torqueArm += (m.gy + d.size[1] / 2 - this.H / 2) * ex.thrust; // bras de levier du moteur
+          const e = EXHAUST[m.rot || 0];
+          const fx = -e[0] * ex.thrust, fy = -e[1] * ex.thrust; // poussée opposée à l'échappement
+          Fx += fx; Fy += fy; thrustRaw += ex.thrust; wDemand += ex.wNeed; engines++;
+          const ox = m.gx + d.size[0] / 2 - this.W / 2, oy = m.gy + d.size[1] / 2 - this.H / 2;
+          torque += ox * fy - oy * fx; // couple = produit vectoriel (bras × force)
         }
         if (d.cat === 'tank') { ufCap += ex.cap; tankFuelType = Math.max(tankFuelType, 1); }
         if (d.cat === 'shield') { shieldPool += ex.pool; shieldRadius = Math.max(shieldRadius, ex.radius); shieldRegen += ex.regen; shieldBreak = Math.min(shieldBreak, ex.breakTime); }
@@ -103,7 +111,8 @@
       this.wSupply = Math.round(wSupply);
       this.wDemand = Math.round(wDemand);
       this.powerRatio = Math.min(1, wSupply / Math.max(1, wDemand)); // moteurs alimentés à X %
-      this.thrust = r2(thrustRaw * this.powerRatio);                 // poussée RÉELLE après alimentation
+      this.thrustVec = { x: r2(Fx * this.powerRatio), y: r2(Fy * this.powerRatio) }; // direction de poussée (repère vaisseau)
+      this.thrust = r2(Math.hypot(Fx, Fy) * this.powerRatio);        // poussée RÉELLE après alimentation
       this.engines = engines;
       const enginePower = Math.min(wDemand, wSupply);
       const gunDraw = guns.reduce((s, g) => s + g.def.wShot * g.def.rate, 0); // W/s si tir continu
@@ -119,7 +128,7 @@
       this.radarRange = radarRange;
       this.siphonRate = siphonRate;
       this.tankFuelType = tankFuelType;   // le prix du fuel varie selon le réservoir (SPEC §4)
-      this.torqueArmY = thrustRaw > 0 ? torqueArm / thrustRaw : 0; // bras moyen pondéré (px, + = côté droit)
+      this.torqueArmY = thrustRaw > 0 ? r2(torque / thrustRaw) : 0; // couple par unité de poussée (px) : désaxé = pivote
       this.guns = guns;
       this.value = value;
       this.hasJammer = this.mods.some((m) => m.def.extra && m.def.extra.jammer) && !this.jammerOff; // X : coupe/réactive le brouilleur
@@ -266,12 +275,17 @@
           const hot = Math.min(this.fuel.hot, burn);
           this.fuel.hot -= hot; this.fuel.pool -= (burn - hot);
           const a = this.accel * ctrl.thrust;
-          this.vx += Math.cos(this.angle) * a * dt;
-          this.vy += Math.sin(this.angle) * a * dt;
+          /* POUSSÉE VECTORIELLE : chaque moteur pousse dans SA direction (opposée à son échappement).
+             Des moteurs orientés différemment poussent le vaisseau en diagonale — c'est voulu. */
+          const mag = Math.hypot(this.thrustVec.x, this.thrustVec.y) || 1;
+          const ux = this.thrustVec.x / mag, uy = this.thrustVec.y / mag;
+          const cw = Math.cos(this.angle), sw = Math.sin(this.angle);
+          this.vx += (ux * cw - uy * sw) * a * dt;
+          this.vy += (ux * sw + uy * cw) * a * dt;
           /* COUPLE (Newton) : un moteur désaxé du centre de masse fait pivoter le vaisseau.
-             α = bras × accélération × 12 / (W² + H²)  (inertie d'un rectangle ≈ m·(W²+H²)/12, la masse se simplifie) */
+             α = couple × accélération × 12 / (W² + H²)  (inertie d'un rectangle ≈ m·(W²+H²)/12, la masse se simplifie) */
           const I = Math.max(80, this.W * this.W + this.H * this.H) / 12;
-          this.av += Math.max(-3, Math.min(3, -(this.torqueArmY || 0) * a / I)) * dt;
+          this.av += Math.max(-3, Math.min(3, (this.torqueArmY || 0) * a / I)) * dt;
           this.thrusting = true;
           this.lastBurn = burn / dt; // UF/s consommées à cette instant
         } else if (this.isPlayer && !(this._fuelWarn > 0)) { this._fuelWarn = 2.5; world.notify('Plus de fuel !', '#D8574E'); } // limité : 1 toast / 2,5 s

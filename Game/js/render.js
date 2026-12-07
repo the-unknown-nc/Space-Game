@@ -174,9 +174,12 @@
       if (s.thrusting && !s.dead && s.engines > 0) this.drawFlame(ctx, s, world); // jet UNIQUEMENT derrière les moteurs
       ctx.restore();
 
-      /* fumée du réacteur */
+      /* fumée du réacteur : émise dans la direction d'échappement réelle des moteurs */
       if (s.thrusting && !s.dead && C.PARTICLES && Math.random() < 0.3 && world.particles.length < 500) {
-        const ex = s.x - Math.cos(s.angle) * (s.W / 2 + 3), ey = s.y - Math.sin(s.angle) * (s.H / 2 + 3);
+        const mag = s.thrustVec ? Math.hypot(s.thrustVec.x, s.thrustVec.y) : 0;
+        const ux = mag > 0 ? -s.thrustVec.x / mag : -1, uy = mag > 0 ? -s.thrustVec.y / mag : 0; // échappement = opposé de la poussée
+        const cw = Math.cos(s.angle), sw = Math.sin(s.angle);
+        const ex = s.x + (ux * cw - uy * sw) * (s.W / 2 + 3), ey = s.y + (ux * sw + uy * cw) * (s.H / 2 + 3);
         world.spawnParticles(ex, ey, 1, Math.random() < 0.5 ? '#B87A4A' : '#6E6E6E', 6);
       }
 
@@ -195,18 +198,23 @@
     },
 
     /* flamme de réacteur : UNIQUEMENT derrière les MOTEURS posés (le cœur est un générateur :
-       lueur seulement, pas de jet). Moteurs sous-alimentés = flamme plus courte. */
+       lueur seulement, pas de jet). Chaque jet part dans le SENS du moteur (son échappement).
+       Moteurs sous-alimentés = flamme plus courte. */
     drawFlame(ctx, s, world) {
       const eff = (s.effRatio !== undefined ? s.effRatio : 1);
       const len = (2.2 + 1.4 * Math.sin(world.time * 28 + s.id * 3) + Math.random() * 1.2) * Math.max(0.25, eff);
       for (const m of s.mods) {
         const d = m.def;
         if (d.cat !== 'engine') continue;
-        const px = m.gx - s.W / 2, py = m.gy - s.H / 2;
+        const e = SG.ENGINE_EXHAUST[m.rot || 0];
+        const px = m.gx - s.W / 2 + d.size[0] / 2, py = m.gy - s.H / 2 + d.size[1] / 2;
+        ctx.save();
+        ctx.translate(px, py); ctx.rotate(Math.atan2(e[1], e[0])); // +x local = échappement
         ctx.fillStyle = 'rgba(255,140,50,0.85)';
-        ctx.fillRect(px - len, py + d.size[1] * 0.2, len, d.size[1] * 0.6);
+        ctx.fillRect(d.size[0] / 2 - 0.5, -d.size[1] * 0.3, len, d.size[1] * 0.6);
         ctx.fillStyle = 'rgba(255,235,170,0.95)';
-        ctx.fillRect(px - len * 0.45, py + d.size[1] * 0.32, len * 0.45, d.size[1] * 0.36);
+        ctx.fillRect(d.size[0] / 2 - 0.5, -d.size[1] * 0.18, len * 0.45, d.size[1] * 0.36);
+        ctx.restore();
       }
     },
 
