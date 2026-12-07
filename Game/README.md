@@ -49,7 +49,7 @@ node tests/smoke.js   # 20 tests : générateur, construction, combat, siphon, �
 
 1. Au premier lancement, le **workshop** s'ouvre avec le vaisseau de départ déjà assemblé : un cœur T0 (4 $), un réservoir standard T0 · 300 UF (2 $), **2 moteurs T0 équilibrés** (6 $) et 8 coques T0 (8 × 0,50 $) = **16,00 $** + 50 UF de fuel offertes — le reste du portefeuille (500 milliards $) est à vous. **Chaîne d'énergie** : le cœur brûle le fuel et produit du W → les moteurs et canons consomment ce W → un moteur sous-alimenté pousse moins fort (proportionnel), un canon affamé tire moins vite. La poussée vient des moteurs posables (catégorie Moteurs).
 2. Modifiez le vaisseau si vous voulez : palette de **cartes 3 par rangée** à droite, filtres en haut, grille **zoomable à la molette** et déplaçable au clic droit glissé. Ou cliquez directement **▶ LANCER**.
-3. Décollez, approchez d'une station (carré sur la mini-map), amarez-vous, ouvrez le marché (`M`) et gérez votre fuel F1.
+3. Décollez, appuie sur **`M`** (partout) pour acheter du fuel : le prix suit l'indice de la station la plus proche — s'en approcher paie mieux. Gérez votre fuel F1.
 4. Chassez les épaves (`Tab` pour repérer les gris pâles), percez leur coque au canon, siphonnez (`F`), revendez le fuel volé à **−30 %**… ou achevez le pillage avant les 10 minutes.
 
 ---
@@ -75,7 +75,7 @@ Les prix oscillent en continu : `indice × (1 + 0,2 · sin(t/97 + phase))`.
 - **Mini-map en haut à droite** : fond noir, vaisseaux en nuances de gris selon le nombre de cœurs (clair = beaucoup de cœurs = visible, foncé = discret), brouilleur = point gris foncé forcé.
 - **Combat** : les boucliers forment une **zone bleue infranchissable** (les vaisseaux sont repoussés) ; les tirs ENTRANTS la cassent, les tirs SORTANTS passent. Canons à projectiles (in-sight / prédictif) et **lasers à rayon instantané**. Les réservoirs touchés explosent et répandent du fuel ; le dernier cœur détruit = épave immobile 600 s, pillable.
 - **Physique newtonienne** : la poussée s'applique là où est le **moteur posé** — un moteur désaxé du centre de masse fait **pivoter** le vaisseau en poussant (couple = bras × accélération / inertie). Équilibrez vos moteurs (ou compensez à la rotation) ; l'atelier affiche l'« Équilibre moteur » en px.
-- **HUD minimal** : essence (% et UF), consommation de fuel (%/s), énergie (W utilisés / W produits, rouge si les moteurs sont sous-alimentés), vitesse. Workshop accessible **partout** (touche B) ; aucune barre de défilement visible.
+- **HUD minimal** : essence (% et UF), consommation de fuel (%/s), énergie (W utilisés / W produits, rouge si les moteurs sont sous-alimentés), vitesse. **Workshop (B) et marché (M) accessibles partout** (le marché suit l'indice de la station la plus proche) ; aucune barre de défilement visible.
 - **Perf** : LOD automatique en dézoomé (1 rectangle/vaisseau), particules et décor désactivables dans ⚙ — plus de freeze.
 - **Sauvegarde** automatique (localStorage) toutes les 10 s + builds nommés dans le workshop.
 
