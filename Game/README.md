@@ -1,6 +1,6 @@
 # THE UNKNOWN NC — Jeu sandbox spatial pixel-art
 
-Sandbox spatial 2D jouable dans le navigateur : construisez votre vaisseau module par module, commerciez le fuel, percez les coques ennemies pour voler leur essence, survivez parmi 120 IA autonomes. Aucun objectif imposé — la carte générative est immense, et vous partez avec **10 000 000 $** et un vaisseau de départ pré-assemblé (10 $ de modules).
+Sandbox spatial 2D jouable dans le navigateur : construisez votre vaisseau module par module, commerciez le fuel, percez les coques ennemies pour voler leur essence, survivez parmi 120 IA autonomes. Aucun objectif imposé — la carte générative est immense, et vous partez avec **500 000 000 000 $** et un vaisseau de départ pré-assemblé (10 $ de modules).
 
 Implémentation jouable des spécifications (`SPECS.pdf`). Chaque règle des specs est respectée : pas de rareté, pas d'usure, pas de durabilité ; la signature radar vient des cœurs ; un vaisseau sans cœur reste immobile 10 minutes puis disparaît.
 
@@ -47,7 +47,7 @@ node tests/smoke.js   # 20 tests : générateur, construction, combat, siphon, �
 
 ## Premiers pas (10 $ exactement)
 
-1. Au premier lancement, le **workshop** s'ouvre avec le vaisseau de départ déjà assemblé : un cœur T0 (4 $), un réservoir standard T0 · 300 UF (2 $) et 8 coques T0 (8 × 0,50 $) = **10,00 $** + 50 UF de fuel offertes — le reste du portefeuille (10 000 000 $) est à vous. Le **cœur EST le moteur** : il brûle le fuel et fournit la poussée — pas de batterie, pas de moteur séparé.
+1. Au premier lancement, le **workshop** s'ouvre avec le vaisseau de départ déjà assemblé : un cœur T0 (4 $), un réservoir standard T0 · 300 UF (2 $) et 8 coques T0 (8 × 0,50 $) = **10,00 $** + 50 UF de fuel offertes — le reste du portefeuille (500 milliards $) est à vous. Le **cœur EST le moteur** : il brûle le fuel et fournit la poussée — pas de batterie, pas de moteur séparé.
 2. Modifiez le vaisseau si vous voulez : palette de **cartes 3 par rangée** à droite, filtres en haut, grille **zoomable à la molette** et déplaçable au clic droit glissé. Ou cliquez directement **▶ LANCER**.
 3. Décollez, approchez d'une station (carré sur la mini-map), amarez-vous, ouvrez le marché (`M`) et gérez votre fuel F1.
 4. Chassez les épaves (`Tab` pour repérer les gris pâles), percez leur coque au canon, siphonnez (`F`), revendez le fuel volé à **−30 %**… ou achevez le pillage avant les 10 minutes.
