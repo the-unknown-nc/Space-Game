@@ -5,6 +5,7 @@
   const SG = (typeof window !== 'undefined') ? (window.SG = window.SG || {}) : (global.SG = global.SG || {});
 
   let SHIP_SEQ = 1;
+  const r2 = (n) => Math.round(n * 100) / 100;
 
   class Ship {
     constructor(o) {
@@ -75,10 +76,10 @@
     }
 
     /* ---------- agrégats (recalculés à chaque changement) ---------- */
-    /* Le cœur alimente (il brûle le fuel) ; toute la POUSSÉE vient des moteurs posables.
-       Pas d'énergie, pas de W : le fuel est la seule ressource. */
+    /* Le cœur brûle le FUEL et produit l'ÉNERGIE (W). Moteurs et canons consomment ce W :
+       moteur sous-alimenté = pousse moins fort (proportionnel), canon sous-alimenté = tire moins vite. */
     recompute() {
-      let mass = 0, thrust = 0, ufCap = 0, cores = 0, engines = 0;
+      let mass = 0, thrustRaw = 0, wSupply = 0, wDemand = 0, ufCap = 0, cores = 0, engines = 0;
       let shieldPool = 0, shieldRadius = 0, shieldRegen = 0, shieldBreak = 8;
       let radarRange = SG.CONFIG.DETECT_BASE, siphonRate = 8, value = 0, tankFuelType = 1, guns = [];
       let torqueArm = 0; // somme (offset latéral du moteur × poussée) : désaxé = le vaisseau pivote (Newton)
@@ -86,9 +87,9 @@
         const d = m.def, ex = d.extra || {};
         mass += d.weight;
         value += d.price;
-        if (d.cat === 'core') { cores++; tankFuelType = Math.max(tankFuelType, ex.fuelType); }
+        if (d.cat === 'core') { cores++; wSupply += ex.wGen; tankFuelType = Math.max(tankFuelType, ex.fuelType); }
         if (d.cat === 'engine') {
-          thrust += ex.thrust; engines++;
+          thrustRaw += ex.thrust; wDemand += ex.wNeed; engines++;
           torqueArm += (m.gy + d.size[1] / 2 - this.H / 2) * ex.thrust; // bras de levier du moteur
         }
         if (d.cat === 'tank') { ufCap += ex.cap; tankFuelType = Math.max(tankFuelType, 1); }
@@ -98,8 +99,16 @@
         if (d.cat === 'gun') guns.push({ def: d, ox: m.gx + d.size[0] / 2 - this.W / 2, oy: m.gy + d.size[1] / 2 - this.H / 2, cd: 0, aim: this.angle });
       }
       this.mass = Math.max(1, mass);
-      this.thrust = thrust;
+      this.thrustRaw = thrustRaw;
+      this.wSupply = Math.round(wSupply);
+      this.wDemand = Math.round(wDemand);
+      this.powerRatio = Math.min(1, wSupply / Math.max(1, wDemand)); // moteurs alimentés à X %
+      this.thrust = r2(thrustRaw * this.powerRatio);                 // poussée RÉELLE après alimentation
       this.engines = engines;
+      const enginePower = Math.min(wDemand, wSupply);
+      const gunDraw = guns.reduce((s, g) => s + g.def.wShot * g.def.rate, 0); // W/s si tir continu
+      this.gunDraw = r2(gunDraw);
+      this.gunRatio = gunDraw > 0 ? Math.max(0, Math.min(1, (wSupply - enginePower) / gunDraw)) : 1; // canons alimentés à X %
       this.ufCap = ufCap;
       this.cores = cores;
       this.shieldMax = shieldPool;
@@ -110,14 +119,14 @@
       this.radarRange = radarRange;
       this.siphonRate = siphonRate;
       this.tankFuelType = tankFuelType;   // le prix du fuel varie selon le réservoir (SPEC §4)
-      this.torqueArmY = thrust > 0 ? torqueArm / thrust : 0; // bras moyen pondéré (px, + = côté droit)
+      this.torqueArmY = thrustRaw > 0 ? torqueArm / thrustRaw : 0; // bras moyen pondéré (px, + = côté droit)
       this.guns = guns;
       this.value = value;
       this.hasJammer = this.mods.some((m) => m.def.extra && m.def.extra.jammer) && !this.jammerOff; // X : coupe/réactive le brouilleur
-      const ratio = thrust / this.mass;
+      const ratio = this.thrust / this.mass;
       this.vmax = Math.min(SG.CONFIG.V_MAX, SG.CONFIG.THRUST_REF * Math.sqrt(Math.max(ratio, 0.001)));
       this.accel = Math.min(80, SG.CONFIG.ACC_REF * Math.sqrt(Math.max(ratio, 0.001)));
-      this.power = thrust + this.guns.reduce((s, g) => s + g.def.dps, 0); // score de menace approximatif
+      this.power = this.thrust + this.guns.reduce((s, g) => s + g.def.dps, 0); // score de menace approximatif
     }
 
     /* ---------- coordonnées ---------- */
@@ -237,6 +246,15 @@
       /* poussée + consommation de fuel (les distances comptent, SPEC §2.1) */
       this.thrusting = false;
       this.lastBurn = 0; // conso instantanée UF/s (affichée en % du réservoir dans le HUD)
+      /* le cœur brûle un peu de fuel pour PRODUIRE l'énergie (W) consommée par moteurs et canons */
+      const availE = this.fuel.pool + this.fuel.hot;
+      this.effRatio = availE > 0 ? this.powerRatio : 0; // plus de fuel = plus d'énergie = plus de poussée
+      const wUsed = Math.min(this.wDemand, this.wSupply) * this.effRatio + this.gunDraw * this.gunRatio;
+      const burnE = wUsed * 0.0006 * dt;
+      if (burnE > 0 && availE > 0) {
+        const hotE = Math.min(this.fuel.hot, burnE);
+        this.fuel.hot -= hotE; this.fuel.pool = Math.max(0, this.fuel.pool - (burnE - hotE));
+      }
       if ((ctrl.thrust || 0) > 0) {
         const v = Math.hypot(this.vx, this.vy);
         const burn = (this.mass / 1000) * 1.2 * (1 + 1.5 * Math.pow(v / Math.max(this.vmax, 1), 2)) * dt;
@@ -281,9 +299,11 @@
     /* Les guns tirent en autonomie sur la cible : prédictif anticipe la trajectoire,
        in-sight tire sur la position vue (SPEC §3.5). Canon = projectile, laser = rayon instantané. */
     fireGuns(world, dt) {
+      if ((this.fuel.pool + this.fuel.hot) <= 0) return; // sans fuel, pas d'énergie : les canons se taisent
       for (const g of this.guns) {
         g.cd -= dt;
         if (g.cd > 0) continue;
+        if (this.gunRatio <= 0) continue; // canons sous-alimentés en énergie : pas de tir
         if (!this.target || this.target.dead) { this.target = world.nearestHostile(this, g.def.range * 1.1); if (!this.target) continue; }
         const tgt = this.target;
         const c = this.modCenterFromOffset(g.ox, g.oy);
@@ -324,7 +344,7 @@
         } else {
           world.addBullet(c.x, c.y, aa, g.def, this);
         }
-        g.cd = 1 / Math.max(g.def.rate, 0.05);
+        g.cd = 1 / Math.max(g.def.rate * this.gunRatio, 0.05); // sous-alimenté = cadence réduite proportionnellement
       }
     }
     modCenterFromOffset(ox, oy) {

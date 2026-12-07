@@ -71,9 +71,7 @@
       const p = game.player;
       if (e.key === 'Tab') { game.minimapGlobal = !game.minimapGlobal; }
       if (!p || p.dead) return;
-      if (e.key.toLowerCase() === 'b') {
-        const st = w.dockedAt(p);
-        if (!st) { ui.toast('Il faut être amarré à une station pour ouvrir le workshop', '#D8574E'); return; }
+      if (e.key.toLowerCase() === 'b') { // workshop accessible PARTOUT (demande joueur)
         if (document.getElementById('workshop').classList.contains('hidden')) { game.paused = true; ui.openWorkshop(); } else ui.closeAll();
       }
       if (e.key.toLowerCase() === 'm') {

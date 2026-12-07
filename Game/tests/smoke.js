@@ -47,7 +47,11 @@ function check(name, cond) {
   const canons = SG.MODULES.filter((m) => m.cat === 'gun' && m.extra.weapon === 'canon');
   check(`armes : canons à projectile (${canons.length}) ET lasers (${lasers.length})`, canons.length > 300 && lasers.length > 300);
   const engines = SG.MODULES.filter((m) => m.cat === 'engine');
-  check(`moteurs posables : ${engines.length} moteurs, tous avec poussée > 0`, engines.length >= 60 && engines.every((m) => m.extra.thrust > 0));
+  check(`moteurs posables : ${engines.length} moteurs, poussée > 0 et besoin énergie (wNeed) > 0`, engines.length >= 60 && engines.every((m) => m.extra.thrust > 0 && m.extra.wNeed > 0));
+  check('cœurs : produisent de l\'énergie (wGen > 0), plus puissants aux tiers hauts',
+    SG.MODULES.filter((m) => m.cat === 'core').every((m) => m.extra.wGen > 0) &&
+    SG.MODULES.find((m) => m.cat === 'core' && m.tier === 7).extra.wGen > SG.MODULES.find((m) => m.cat === 'core' && m.tier === 0).extra.wGen);
+  check('guns : consomment de l\'énergie par tir (wShot > 0)', SG.MODULES.filter((m) => m.cat === 'gun').every((m) => m.wShot > 0));
   check('plus aucun module catégorie énergie (fuel = seule ressource)', SG.MODULES.every((m) => m.cat !== 'energy') && SG.CATS.energy === undefined);
   const noRarity = SG.MODULES.every((m) => !m.rarity && !m.durability);
   check('aucune rareté / usure / durabilité dans les données', noRarity);
@@ -71,6 +75,13 @@ function check(name, cond) {
   check(`build de départ chiffré exactement (${buildCost} $)`, Math.abs(buildCost - p.value) < 0.01);
   check('agrégats : 1 cœur, 2 moteurs, 300 UF, POUSSÉE > 0 (les moteurs poussent)', p.cores === 1 && p.engines === 2 && p.ufCap === 300 && p.thrust > 0);
   check('équilibre moteur : bras de couple ≈ 0 (moteurs symétriques, Newton)', Math.abs(p.torqueArmY) < 0.01);
+  check('énergie : 2 moteurs (28 W) alimentés à 100 % par le cœur T0 (60 W)', p.powerRatio === 1 && p.wDemand === 28 && p.wSupply === 60 && p.thrust === 28);
+  // surcharge : 3 moteurs de plus (70 W demandés pour 60 W produits) → dératement proportionnel
+  for (const [x, y] of [[17, 19], [17, 18], [22, 19]]) p.place(engine, x, y);
+  check('moteur sous-alimenté = pousse MOINS FORT (70 W demandés / 60 W → poussée bridée à 60)',
+    p.powerRatio < 1 && Math.abs(p.powerRatio - 60 / 70) < 0.01 && Math.abs(p.thrust - p.wSupply) < 0.01 && p.thrust < p.thrustRaw);
+  for (const [x, y] of [[17, 19], [17, 18], [22, 19]]) p.removeAt(x, y);
+  check('après retrait des moteurs en trop : de nouveau alimenté à 100 %', p.powerRatio === 1 && p.thrust === 28);
   p.initialMods = p.mods.length; // simule le lancement (requis par hasHole())
   const refund = p.removeAt(18, 18);
   check('retrait = revente à -30 % (SPEC §4)', refund && refund.price === hullDef.price && Math.abs(refund.price * SG.CONFIG.RESALE - hullDef.price * 0.7) < 1e-9);
@@ -116,8 +127,8 @@ function check(name, cond) {
   check(`≥ 120 IA en permanence (${ai.length})`, ai.length >= 120);
   const withAI = ai.filter((s) => s.ai);
   check('chaque IA a un contrôleur + vaisseau pré-créé', withAI.length === ai.length);
-  check('TEST IA : chaque vaisseau validé avant livraison (cœur, moteur, réservoir, poussée/masse confortable)',
-    ai.every((s) => SG.validateShip(s)) && ai.every((s) => s.engines >= 1 && s.ufCap > 0 && s.vmax >= 25));
+  check('TEST IA : chaque vaisseau validé avant livraison (cœur, moteur, réservoir, énergie ≥ 80 %, poussée/masse confortable)',
+    ai.every((s) => SG.validateShip(s)) && ai.every((s) => s.engines >= 1 && s.ufCap > 0 && s.vmax >= 25 && s.powerRatio >= 0.8));
   check('équilibre des IA : bras de couple faible (pas de vaisseau qui vrille)', ai.every((s) => Math.abs(s.torqueArmY) < 2));
   world.update(0.016);
   check('le monde tourne (batailles IA-IA possibles, cibles assignées)', world.ships.length > 0);

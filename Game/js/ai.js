@@ -12,6 +12,8 @@
     if (s.engines < 1 || s.thrust <= 0) return false;
     if (s.ufCap <= 0) return false;
     if (s.vmax < 25 || s.accel < 8) return false; // en-dessous : le vaisseau ne répond plus
+    if (s.powerRatio < 0.8) return false;         // moteurs sous-alimentés en énergie : refusé
+    if (s.guns.length && s.gunRatio < 0.5) return false; // canons trop affamés : refusé
     return true;
   };
 
@@ -29,12 +31,12 @@
     const put = (def, gx, gy) => { if (def && ship.canPlace(def, gx, gy)) ship.place(def, gx, gy); };
     const core1 = () => SG.pickModule('core', tier, (m) => m.size[0] === 1);
     const tank2 = (t) => SG.pickModule('tank', t, (m) => m.size[0] === 2);
-    const eng1 = (t) => SG.pickModule('engine', t, (m) => m.size[0] === 1 && !m.extra.vectorial);
+    const eng1 = (t) => SG.pickModule('engine', t, (m) => m.size[0] === 1 && m.name.includes('standard'));
     const gun1 = (t, prec) => SG.pickModule('gun', t, (m) => m.size[0] === 1 && m.precision === prec);
     const one = (cat, t) => SG.pickModule(cat, t, (m) => m.size[0] === 1);
 
     /* cœurs (1 à 2 selon rôle) : le cœur alimente, il brûle le fuel */
-    const nCores = role === 'hauler' || role === 'merchant' ? 1 : Math.random() < 0.35 ? 2 : 1;
+    const nCores = role === 'brawler' ? 2 : role === 'hauler' || role === 'merchant' ? 1 : Math.random() < 0.35 ? 2 : 1;
     put(core1(), 19, 18);
     if (nCores > 1) put(core1(), 18, 18);
 

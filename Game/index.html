@@ -10,10 +10,11 @@
 <canvas id="minimap" width="176" height="176"></canvas>
 <button id="gear" title="Paramètres et aide (H)">⚙</button>
 
-<!-- HUD minimal : essence, conso fuel, vitesse (rien d'autre) -->
+<!-- HUD minimal : essence, conso fuel, énergie, vitesse -->
 <div id="hud">
   <div id="h-fuel">⛽ —</div>
   <div id="h-burn">conso —</div>
+  <div id="h-w">⚡ —</div>
   <div id="h-speed"></div>
   <div id="h-dock"></div>
 </div>
@@ -90,9 +91,10 @@
   <ul>
     <li><b>ZQSD/WASD</b> : poussée / rotation · <b>clic</b> : désigner une cible (les guns tirent seuls)</li>
     <li><b>F</b> (maintenir) : siphonner le fuel d'une épave ou d'une coque percée</li>
-    <li><b>B</b> workshop (amarré) : construire, sauvegarder des builds · <b>M</b> marché (amarré) : fuel</li>
+    <li><b>B</b> workshop (PARTOUT) : construire, sauvegarder des builds · <b>M</b> marché (amarré) : fuel</li>
     <li><b>X</b> : couper/activer le brouilleur · <b>Tab</b> : mini-map locale/globale · <b>molette / +/-</b> : zoom</li>
-    <li>Le <b>cœur</b> alimente le vaisseau en brûlant le fuel ; la <b>poussée vient des moteurs</b> (catégorie Moteurs) — équilibre-les de part et d'autre, sinon le vaisseau pivote (Newton).</li>
+    <li>Le <b>cœur brûle le fuel et produit l'énergie (W)</b>. Les <b>moteurs</b> et les <b>canons</b> consomment ce W : plus un moteur est puissant, plus il a besoin d'énergie — s'il n'en reçoit pas assez, il pousse MOINS FORT (proportionnel) ; un canon affamé tire moins vite. Ajoute des cœurs ou des moteurs plus petits.</li>
+    <li>Équilibre tes moteurs de part et d'autre du centre, sinon le vaisseau pivote (Newton).</li>
     <li><b>Canons</b> : projectiles (in-sight ou prédictif) et <b>lasers</b> (rayon instantané). Pas d'énergie : le fuel est la seule ressource.</li>
     <li>Boucliers : zone bleue INFRANCHISSABLE (ils te repoussent), les tirs ENTRANTS la cassent, les tirs SORTANTS passent. Perce la coque pour atteindre les réservoirs.</li>
     <li>Réservoir touché = explosion (toi ET lui). Sans cœur, l'épave reste 10 min pillable.</li>
