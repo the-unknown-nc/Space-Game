@@ -5,7 +5,14 @@
   const SG = (typeof window !== 'undefined') ? (window.SG = window.SG || {}) : (global.SG = global.SG || {});
 
   const $ = (id) => document.getElementById(id);
-  const fmt$ = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M$' : n >= 1000 ? (n / 1000).toFixed(1) + 'k$' : (Math.round(n * 100) / 100) + '$';
+  /* montants EXACTS sous 1 Md (l'arrondi « 10,00M$ » masquait les vrais soldes et faisait
+     croire à un refus injustifié) ; Md$/M$ au-delà d'1 million */
+  const fmt$ = (n) => {
+    if (!isFinite(n)) return '— $';
+    if (n >= 1e9) return (n / 1e9).toFixed(2).replace('.', ',') + ' Md$';
+    if (n >= 1e6) return (n / 1e6).toFixed(2).replace('.', ',') + ' M$';
+    return (Math.round(n * 100) / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' $';
+  };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const UI = {
@@ -241,7 +248,7 @@
     placeSelected() {
       const p = this.game.player, w = this.world;
       if (!p || !this.selModule || !this.hover || p.dead) return;
-      if (w.money < this.selModule.price) { this.toast('Fonds insuffisants', '#D8574E'); return; }
+      if (w.money < this.selModule.price) { this.toast(`Fonds insuffisants : il manque ${fmt$(this.selModule.price - w.money)} (solde ${fmt$(w.money)})`, '#D8574E'); return; }
       const mod = p.place(this.selModule, this.hover.gx, this.hover.gy);
       if (!mod) { this.toast('Placement invalide (chevauchement / non contigu / hors zone)', '#D8574E'); return; }
       w.money -= this.selModule.price;

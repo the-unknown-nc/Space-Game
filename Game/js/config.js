@@ -8,7 +8,7 @@
     MAP_W: 14000,
     MAP_H: 14000,
 
-    START_MONEY: 10000000,  // le joueur démarre avec 10 000 000 $ (demande joueur — la spec d'origine était 10 $)
+    START_MONEY: 500000000000, // le joueur démarre avec 500 milliards $ (demande joueur) ; rechargé à ce montant à chaque session
     ZOOM_MIN: 0.5,          // dézoom max : garde une zone raisonnable à l'écran (anti-freeze)
     ZOOM_MAX: 160,          // zoom max : un petit vaisseau peut remplir l'écran
     PARTICLES: true,        // particules/fumée (désactivable dans les paramètres ⚙)

@@ -29,7 +29,7 @@
       for (const rec of d.mods) { const def = SG.MODULE_BY_ID[rec.id]; if (def && p.canPlace(def, rec.gx, rec.gy)) p.place(def, rec.gx, rec.gy); }
       p.initialMods = p.mods.length;
       p.fuel = d.fuel || { pool: 0, hot: 0 };
-      game.world.money = d.money !== undefined ? d.money : SG.CONFIG.START_MONEY;
+      game.world.money = SG.CONFIG.START_MONEY; // portefeuille rechargé (500 Md$) à chaque session — demande joueur
       game.player = game.world.addShip(p);
       return p.mods.length > 0;
     } catch (e) { return false; }
