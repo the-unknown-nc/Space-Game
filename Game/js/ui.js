@@ -186,8 +186,8 @@
       while (p.mods.length) p.removeAt(p.mods[0].gx, p.mods[0].gy);
       if (!free) w.money = SG.CONFIG.START_MONEY;
       const put = (def, x, y) => { if (free || w.money >= def.price) { p.place(def, x, y); if (!free) w.money -= def.price; } };
-      put(core, 19, 18); put(tank, 19, 20);
-      [[18, 18], [20, 18], [18, 19], [20, 19], [18, 20], [20, 20], [18, 21], [20, 21]].forEach(([x, y]) => put(hull, x, y));
+      put(core, 19, 18); put(tank, 19, 20); // réservoir 2x2 : occupe (19..20, 20..21)
+      [[18, 18], [20, 18], [18, 19], [20, 19], [18, 20], [18, 21], [19, 22], [20, 22]].forEach(([x, y]) => put(hull, x, y));
       p.fuel.pool = Math.min(p.ufCap, 50); // réserve de démarrage offerte à la station
       p.initialMods = p.mods.length;
       this.drawGrid();

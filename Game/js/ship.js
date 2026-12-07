@@ -108,7 +108,7 @@
       this.tankFuelType = tankFuelType;   // le prix du fuel varie selon le réservoir (SPEC §4)
       this.guns = guns;
       this.value = value;
-      this.hasJammer = this.mods.some((m) => m.def.extra && m.def.extra.jammer);
+      this.hasJammer = this.mods.some((m) => m.def.extra && m.def.extra.jammer) && !this.jammerOff; // X : coupe/réactive le brouilleur
       const ratio = thrust / this.mass;
       this.vmax = Math.min(SG.CONFIG.V_MAX, SG.CONFIG.THRUST_REF * Math.sqrt(Math.max(ratio, 0.001)));
       this.accel = Math.min(80, SG.CONFIG.ACC_REF * Math.sqrt(Math.max(ratio, 0.001)));
@@ -216,6 +216,7 @@
       }
       ctrl = ctrl || {};
       const c = SG.CONFIG;
+      if (this._fuelWarn > 0) this._fuelWarn -= dt;
 
       /* rotation */
       this.av += (ctrl.turn || 0) * 2.2 * dt / (1 + this.mass / 900);
@@ -236,7 +237,7 @@
           this.vx += Math.cos(this.angle) * a * dt;
           this.vy += Math.sin(this.angle) * a * dt;
           this.thrusting = true;
-        } else if (this.isPlayer) world.notify('Plus de fuel !', '#D8574E');
+        } else if (this.isPlayer && !(this._fuelWarn > 0)) { this._fuelWarn = 2.5; world.notify('Plus de fuel !', '#D8574E'); } // limité : 1 toast / 2,5 s
       }
       /* frottement spatial (jouabilité) + plafond de vitesse */
       const fr = Math.pow(0.5, dt);
