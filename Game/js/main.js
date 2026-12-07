@@ -74,9 +74,7 @@
       if (e.key.toLowerCase() === 'b') { // workshop accessible PARTOUT (demande joueur)
         if (document.getElementById('workshop').classList.contains('hidden')) { game.paused = true; ui.openWorkshop(); } else ui.closeAll();
       }
-      if (e.key.toLowerCase() === 'm') {
-        const st = w.dockedAt(p);
-        if (!st) { ui.toast('Il faut être amarré à une station pour ouvrir le marché', '#D8574E'); return; }
+      if (e.key.toLowerCase() === 'm') { // marché accessible PARTOUT : achat/vente de fuel direct (demande joueur)
         if (document.getElementById('market').classList.contains('hidden')) { game.paused = true; ui.openMarket(); } else ui.closeAll();
       }
       if (e.key.toLowerCase() === 'h') ui.toggleHelp();

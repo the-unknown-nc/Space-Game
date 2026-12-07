@@ -57,8 +57,9 @@
       wEl.textContent = `⚡ énergie ${Math.round(wUsed)}/${p.wSupply} W${p.powerRatio < 1 ? ' — moteurs ×' + p.powerRatio.toFixed(2) : ''}`;
       wEl.style.color = p.powerRatio < 1 ? '#D8574E' : '#4FC1E9';
       $('h-speed').textContent = `${Math.round(Math.hypot(p.vx, p.vy))} px/s`;
-      const st = w.dockedAt(p);
-      $('h-dock').textContent = st ? `⚓ ${st.name} — [B] workshop · [M] marché` : '';
+      const near = w.nearestStation(p.x, p.y);
+      const idx = near.st ? w.stationIndex(near.st, w.time) : 1;
+      $('h-dock').textContent = `⚓ ${near.st ? near.st.name : '—'} · ${Math.round(near.dist)} px · indice ×${idx.toFixed(2)} — [B] workshop · [M] marché (partout)`;
       $('h-minimap-label').textContent = this.globalMap ? 'CARTE GLOBALE (cœurs 7+)' : 'DÉTECTION LOCALE';
     },
 
@@ -330,12 +331,16 @@
       this.refreshMarket();
     },
     refreshMarket() {
-      const p = this.game.player, w = this.world, st = w.dockedAt(p);
+      /* marché accessible PARTOUT : le prix suit l'indice de la station la plus proche */
+      const p = this.game.player, w = this.world;
+      const near = w.nearestStation(p.x, p.y);
+      const st = near.st;
       if (!st) { this.closeAll(); return; }
       const idx = w.stationIndex(st, w.time);
       const base = SG.FUEL[p.tankFuelType - 1].price;
       const price = base * idx;
-      $('m-title').textContent = `MARCHÉ — ${st.name} · indice fuel : ×${idx.toFixed(2)}`;
+      const far = near.dist > SG.CONFIG.DOCK_DIST ? ` (à ${Math.round(near.dist)} px de ${st.name})` : '';
+      $('m-title').textContent = `MARCHÉ — indice de ${st.name} : ×${idx.toFixed(2)}${far}`;
       $('m-fuelinfo').innerHTML =
         `Votre réservoir : type <b>F${p.tankFuelType}</b> (${SG.FUEL[p.tankFuelType - 1].name})<br>` +
         `Prix ici : <b>${price.toFixed(price < 1 ? 4 : 2)} $/UF</b> · capacité <b>${Math.round(p.fuel.pool + p.fuel.hot)}/${p.ufCap} UF</b><br>` +
