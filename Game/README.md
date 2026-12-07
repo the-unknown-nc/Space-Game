@@ -74,6 +74,7 @@ Les prix oscillent en continu : `indice × (1 + 0,2 · sin(t/97 + phase))`.
 - **120 IA** aux rôles variés (pirate, chasseur, transporteur, explorateur) qui se battent entre elles ; à leur mort, un vaisseau pré-créé respawn en 60–180 s.
 - **Mini-map en haut à droite** : fond noir, vaisseaux en nuances de gris selon le nombre de cœurs (clair = beaucoup de cœurs = visible, foncé = discret), brouilleur = point gris foncé forcé.
 - **Combat** : les boucliers bloquent les tirs mais sont destructibles ; les réservoirs touchés explosent et répandent du fuel ; le dernier cœur détruit = épave immobile 600 s, pillable.
+- **Physique newtonienne** : la poussée s'applique là où est le moteur — un cœur désaxé du centre de masse fait **pivoter** le vaisseau en poussant (couple = bras × accélération / inertie). Équilibrez vos moteurs (ou compensez à la rotation) ; l'atelier affiche l'« Équilibre moteur » en px.
 - **HUD minimal** : essence (% et UF), consommation de fuel (%/s), énergie (W), vitesse — tout le reste est dans le panneau ⚙.
 - **Perf** : LOD automatique en dézoomé (1 rectangle/vaisseau), particules et décor désactivables dans ⚙ — plus de freeze.
 - **Sauvegarde** automatique (localStorage) toutes les 10 s + builds nommés dans le workshop.

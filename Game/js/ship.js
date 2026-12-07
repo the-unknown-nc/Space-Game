@@ -79,11 +79,15 @@
       let mass = 0, thrust = 0, wBudget = 0, idleW = 0, ufCap = 0, cores = 0;
       let shieldPool = 0, shieldRadius = 0, shieldRegen = 0, shieldBreak = 8;
       let radarRange = SG.CONFIG.DETECT_BASE, siphonRate = 8, value = 0, tankFuelType = 1, guns = [];
+      let torqueArm = 0; // somme (offset vertical du cœur × poussée) : désaxé = le vaisseau pivote (Newton)
       for (const m of this.mods) {
         const d = m.def, ex = d.extra || {};
         mass += d.weight;
         value += d.price;
-        if (d.cat === 'core') { thrust += ex.thrust; wBudget += ex.wGgen !== undefined ? ex.wGgen : ex.wGen; cores++; tankFuelType = Math.max(tankFuelType, ex.fuelType); }
+        if (d.cat === 'core') {
+          thrust += ex.thrust; wBudget += ex.wGgen !== undefined ? ex.wGgen : ex.wGen; cores++; tankFuelType = Math.max(tankFuelType, ex.fuelType);
+          torqueArm += (m.gy + d.size[1] / 2 - this.H / 2) * ex.thrust; // bras de levier du moteur
+        }
         if (d.cat === 'energy') wBudget += ex.wGen;
         idleW += d.wIdle;
         if (d.cat === 'tank') { ufCap += ex.cap; tankFuelType = Math.max(tankFuelType, 1); }
@@ -106,6 +110,7 @@
       this.radarRange = radarRange;
       this.siphonRate = siphonRate;
       this.tankFuelType = tankFuelType;   // le prix du fuel varie selon le réservoir (SPEC §4)
+      this.torqueArmY = thrust > 0 ? torqueArm / thrust : 0; // bras moyen pondéré (px, + = côté droit)
       this.guns = guns;
       this.value = value;
       this.hasJammer = this.mods.some((m) => m.def.extra && m.def.extra.jammer) && !this.jammerOff; // X : coupe/réactive le brouilleur
@@ -237,6 +242,10 @@
           const a = this.accel * ctrl.thrust;
           this.vx += Math.cos(this.angle) * a * dt;
           this.vy += Math.sin(this.angle) * a * dt;
+          /* COUPLE (Newton) : un moteur désaxé du centre de masse fait pivoter le vaisseau.
+             α = bras × accélération × 12 / (W² + H²)  (inertie d'un rectangle ≈ m·(W²+H²)/12, la masse se simplifie) */
+          const I = Math.max(80, this.W * this.W + this.H * this.H) / 12;
+          this.av += Math.max(-3, Math.min(3, -(this.torqueArmY || 0) * a / I)) * dt;
           this.thrusting = true;
           this.lastBurn = burn / dt; // UF/s consommées à cette instant
         } else if (this.isPlayer && !(this._fuelWarn > 0)) { this._fuelWarn = 2.5; world.notify('Plus de fuel !', '#D8574E'); } // limité : 1 toast / 2,5 s

@@ -209,15 +209,17 @@
       /* zone de grille (40×40) délimitée */
       ctx.strokeStyle = '#3A3A4A'; ctx.strokeRect(0, 0, g * cell, g * cell);
       if (!p) return;
-      for (const m of p.mods) {
+      for (const m of p.mods) { // modules séparés : 1px de marge + liseré sombre, jamais « collés »
         ctx.fillStyle = SG.CATS[m.def.cat].color;
-        ctx.fillRect(m.gx * cell, m.gy * cell, m.def.size[0] * cell - 1, m.def.size[1] * cell - 1);
-        if (m.hp < m.def.hp * 0.55) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(m.gx * cell, m.gy * cell, m.def.size[0] * cell - 1, m.def.size[1] * cell - 1); }
+        ctx.fillRect(m.gx * cell + 1, m.gy * cell + 1, m.def.size[0] * cell - 2, m.def.size[1] * cell - 2);
+        ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 1;
+        ctx.strokeRect(m.gx * cell + 1.5, m.gy * cell + 1.5, m.def.size[0] * cell - 3, m.def.size[1] * cell - 3);
+        if (m.hp < m.def.hp * 0.55) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(m.gx * cell + 1, m.gy * cell + 1, m.def.size[0] * cell - 2, m.def.size[1] * cell - 2); }
       }
       if (this.hover && this.selModule && !p.dead) {
         const ok = p.canPlace(this.selModule, this.hover.gx, this.hover.gy) && this.world.money >= this.selModule.price;
         ctx.fillStyle = ok ? 'rgba(105,194,90,0.55)' : 'rgba(216,87,78,0.55)';
-        ctx.fillRect(this.hover.gx * cell, this.hover.gy * cell, this.selModule.size[0] * cell - 1, this.selModule.size[1] * cell - 1);
+        ctx.fillRect(this.hover.gx * cell + 1, this.hover.gy * cell + 1, this.selModule.size[0] * cell - 2, this.selModule.size[1] * cell - 2);
       }
       this.updateWStats();
     },
@@ -231,6 +233,8 @@
         `W <b>${Math.round(p.idleW)}/${p.wBudget}</b> · UF <b>${Math.round(p.fuel.pool + p.fuel.hot)}/${p.ufCap}</b> (type F${p.tankFuelType})<br>` +
         `Cœurs <b>${p.cores}</b> (signature ${p.hasJammer ? 'brouillée' : SG.CONFIG.GRAY_SHADES[Math.max(0, Math.min(7, p.cores - 1))]}) · ` +
         `Radar <b>${Math.round(p.radarRange)}px</b> · Siphon <b>${p.siphonRate} UF/s</b><br>` +
+        `Équilibre moteur <b style="color:${Math.abs(p.torqueArmY) > 2 ? '#D8574E' : '#69C25A'}">${Math.abs(p.torqueArmY) < 0.5 ? 'parfait' : (p.torqueArmY > 0 ? '+' : '') + p.torqueArmY.toFixed(1) + ' px'}</b>` +
+        (Math.abs(p.torqueArmY) > 2 ? ' — désaxé : le vaisseau pivotera en poussant !' : '') + '<br>' +
         `Valeur coque <b>${fmt$(p.value)}</b>`;
     },
 
