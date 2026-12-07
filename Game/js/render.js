@@ -1,9 +1,16 @@
-/* render.js — rendu pixel art top-down : fond étoilé, stations, vaisseaux tuile par tuile,
-   projectiles, particules, bulles de bouclier, épaves + compteurs, MINI-MAP grise (SPEC §7). */
+/* render.js — rendu pixel art top-down : DÉCOR GÉNÉRATIF (nébuleuses, astéroïdes, poussière —
+   calculé à la volée par hash, quasi zéro ressource), flammes + fumée de réacteur, stations,
+   vaisseaux (LOD auto quand dézoomé pour éviter le freeze), projectiles, MINI-MAP grise (SPEC §7). */
 (function () {
   const SG = (typeof window !== 'undefined') ? (window.SG = window.SG || {}) : (global.SG = global.SG || {});
 
+  /* hash déterministe 2D → [0,1) : tout le décor est régénéré à l'identique à chaque frame, sans stockage */
   function hash(x, y) { let h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
+
+  const NEBULAE = ['rgba(38,52,94,0.16)', 'rgba(70,38,84,0.14)', 'rgba(24,70,70,0.13)', 'rgba(84,52,30,0.12)'];
+  const ROCKS = ['#3A3F4A', '#454B57', '#525863', '#2F333C'];
+  const DECOR_CELL = 512;   // une cellule de décor = 512 px de monde
+  const STAR_CELL = 256;
 
   const Render = {
     draw(ctx, world, cam, W, H) {
@@ -12,63 +19,125 @@
       ctx.fillStyle = '#060609'; ctx.fillRect(0, 0, W, H);
       ctx.setTransform(z, 0, 0, z, W / 2 - cam.x * z, H / 2 - cam.y * z);
 
-      /* étoiles déterministes par cellule de 256 px */
-      const x0 = Math.floor((cam.x - W / 2 / z) / 256), x1 = Math.ceil((cam.x + W / 2 / z) / 256);
-      const y0 = Math.floor((cam.y - H / 2 / z) / 256), y1 = Math.ceil((cam.y + H / 2 / z) / 256);
-      ctx.fillStyle = '#3A3A4A';
-      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-        for (let k = 0; k < 4; k++) {
-          const r1 = hash(cx * 4 + k, cy), r2 = hash(cx, cy * 4 + k);
-          ctx.fillRect(cx * 256 + r1 * 256, cy * 256 + r2 * 256, 1.4, 1.4);
+      const vx0 = cam.x - W / 2 / z, vx1 = cam.x + W / 2 / z;
+      const vy0 = cam.y - H / 2 / z, vy1 = cam.y + H / 2 / z;
+
+      if (C.DECOR) this.drawDecor(ctx, vx0, vx1, vy0, vy1);
+
+      /* étoiles fines déterministes (masquées en fort dézoom : inutiles là) */
+      if (z > 0.8) {
+        const x0 = Math.floor(vx0 / STAR_CELL), x1 = Math.ceil(vx1 / STAR_CELL);
+        const y0 = Math.floor(vy0 / STAR_CELL), y1 = Math.ceil(vy1 / STAR_CELL);
+        ctx.fillStyle = '#3A3A4A';
+        for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+          for (let k = 0; k < 4; k++) {
+            const r1 = hash(cx * 4 + k, cy), r2 = hash(cx, cy * 4 + k);
+            ctx.fillRect(cx * STAR_CELL + r1 * STAR_CELL, cy * STAR_CELL + r2 * STAR_CELL, 1.4, 1.4);
+          }
         }
       }
+
       /* bordure de map */
       ctx.strokeStyle = '#2A2A3A'; ctx.lineWidth = 4 / z;
       ctx.strokeRect(0, 0, C.MAP_W, C.MAP_H);
 
-      /* stations */
+      /* stations (visibles seulement) */
       for (const st of world.stations) {
+        if (st.x < vx0 - 80 || st.x > vx1 + 80 || st.y < vy0 - 80 || st.y > vy1 + 80) continue;
         ctx.fillStyle = '#1E2430'; ctx.fillRect(st.x - 44, st.y - 44, 88, 88);
         ctx.strokeStyle = '#8A8F98'; ctx.lineWidth = 2 / z; ctx.strokeRect(st.x - 44, st.y - 44, 88, 88);
         ctx.strokeStyle = '#4FC1E9'; ctx.strokeRect(st.x - 60, st.y - 60, 120, 120);
         ctx.fillStyle = '#E8C15A'; ctx.fillRect(st.x - 3, st.y - 3, 6, 6);
       }
 
-      /* projectiles */
+      /* projectiles : taille écran ~constante quelle que soit la caméra */
+      const bs = Math.max(1.2, 3 / z);
       ctx.fillStyle = '#FFE08A';
-      for (const b of world.bullets) ctx.fillRect(b.x - 1, b.y - 1, 2.5, 2.5);
+      for (const b of world.bullets) ctx.fillRect(b.x - bs / 2, b.y - bs / 2, bs, bs);
 
-      /* vaisseaux */
+      /* vaisseaux : LOD automatique — en dézoomé, 1 rectangle/vaisseau au lieu de tous les modules */
       for (const s of world.ships) {
-        if (Math.abs(s.x - cam.x) > W / 2 / z + 80 || Math.abs(s.y - cam.y) > H / 2 / z + 80) continue;
-        this.drawShip(ctx, s, world);
+        if (s.x < vx0 - 120 || s.x > vx1 + 120 || s.y < vy0 - 120 || s.y > vy1 + 120) continue;
+        if (z < 1.2) this.drawShipFar(ctx, s, world, z); else this.drawShip(ctx, s, world);
       }
 
       /* particules */
+      const ps = Math.max(1, 2.5 / z);
       for (const p of world.particles) {
         ctx.globalAlpha = Math.min(1, p.life * 2);
-        ctx.fillStyle = p.color; ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+        ctx.fillStyle = p.color; ctx.fillRect(p.x - ps / 2, p.y - ps / 2, ps, ps);
       }
       ctx.globalAlpha = 1;
 
-      /* étiquettes épaves (espace écran) */
+      /* étiquettes (espace écran) */
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.font = '10px monospace'; ctx.textAlign = 'center';
+      for (const st of world.stations) { // noms des stations quand on est dézoomé
+        const sx = (st.x - cam.x) * z + W / 2, sy = (st.y - cam.y) * z + H / 2;
+        if (sx < 0 || sy < 0 || sx > W || sy > H) continue;
+        ctx.fillStyle = '#4FC1E9'; ctx.fillText('⌂ ' + st.name, sx, sy - 66 * z - 6);
+      }
       for (const s of world.ships) {
         if (!s.dead) continue;
         const sx = (s.x - cam.x) * z + W / 2, sy = (s.y - cam.y) * z + H / 2;
         if (sx < -40 || sy < -40 || sx > W + 40 || sy > H + 40) continue;
         const mm = Math.floor(s.wreckTimer / 60), ss = Math.floor(s.wreckTimer % 60);
         ctx.fillStyle = '#9A9A9A';
-        ctx.fillText(`⧉ sans cœur — ${mm}:${String(ss).padStart(2, '0')}`, sx, sy - s.radius() * z - 6);
+        ctx.fillText(`⊕ sans cœur — ${mm}:${String(ss).padStart(2, '0')}`, sx, sy - Math.max(s.radius() * z, 10) - 6);
       }
     },
 
+    /* DÉCOR GÉNÉRATIF : par cellule de 512 px, un hash décide (rien / nébuleuse / astéroïdes).
+       Rien n'est stocké : régénéré à l'identique, uniquement pour les cellules visibles. */
+    drawDecor(ctx, vx0, vx1, vy0, vy1) {
+      const x0 = Math.floor(vx0 / DECOR_CELL), x1 = Math.floor(vx1 / DECOR_CELL);
+      const y0 = Math.floor(vy0 / DECOR_CELL), y1 = Math.floor(vy1 / DECOR_CELL);
+      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+        const bx = cx * DECOR_CELL, by = cy * DECOR_CELL;
+        const r0 = hash(cx * 7 + 3, cy * 5 + 1);
+        if (r0 < 0.34) { // nébuleuse : 3 halos superposés
+          ctx.fillStyle = NEBULAE[Math.floor(hash(cx, cy * 11) * NEBULAE.length)];
+          for (let k = 0; k < 3; k++) {
+            const nx = bx + hash(cx * 3 + k, cy) * DECOR_CELL, ny = by + hash(cx, cy * 3 + k) * DECOR_CELL;
+            const nr = 90 + hash(cx + k, cy - k) * 170;
+            ctx.beginPath(); ctx.arc(nx, ny, nr, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (r0 < 0.62) { // ceinture d'astéroïdes : amas de blocs gris
+          const n = 5 + Math.floor(hash(cx * 13, cy * 17) * 9);
+          for (let k = 0; k < n; k++) {
+            const ax = bx + hash(cx * 31 + k, cy * 7) * DECOR_CELL, ay = by + hash(cx * 7, cy * 31 + k) * DECOR_CELL;
+            const as = 2 + hash(cx + k * 5, cy + k * 3) * 7;
+            ctx.fillStyle = ROCKS[Math.floor(hash(cx * k + 1, cy * k + 2) * ROCKS.length)];
+            ctx.fillRect(ax, ay, as, as * (0.6 + hash(k, cx + cy) * 0.8));
+          }
+        }
+        /* poussière spatiale très clairsemée */
+        ctx.fillStyle = '#23232E';
+        for (let k = 0; k < 3; k++) ctx.fillRect(bx + hash(cx * 97 + k, cy * 89) * DECOR_CELL, by + hash(cx * 89, cy * 97 + k) * DECOR_CELL, 1.2, 1.2);
+      }
+    },
+
+    /* vaisseau de loin : un rectangle orienté + flamme (perf : 120 IA sans freeze) */
+    drawShipFar(ctx, s, world, z) {
+      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.angle);
+      if (s.thrusting && !s.dead) { // flamme réacteur visible même de loin
+        const len = 3 + Math.random() * 3;
+        ctx.fillStyle = 'rgba(255,150,60,0.9)'; ctx.fillRect(-s.W / 2 - len, -s.H / 4, len, s.H / 2);
+      }
+      ctx.fillStyle = s.dead ? '#4A4D53' : (s.isPlayer ? '#FFFFFF' : (s.hasJammer ? '#3C3C44' : '#9A9FA8'));
+      ctx.fillRect(-s.W / 2, -s.H / 2, s.W, s.H);
+      if (s.isPlayer) { ctx.strokeStyle = '#E8C15A'; ctx.lineWidth = 1.2 / z; ctx.strokeRect(-s.W / 2 - 2, -s.H / 2 - 2, s.W + 4, s.H + 4); }
+      ctx.restore();
+    },
+
     drawShip(ctx, s, world) {
-      const CATS = SG.CATS;
+      const CATS = SG.CATS, C = SG.CONFIG;
+      const z = (SG.game && SG.game.cam) ? SG.game.cam.z : 1;
       ctx.save();
       ctx.translate(s.x, s.y); ctx.rotate(s.angle);
       if (s.dead) ctx.globalAlpha = 0.55;
+      if (s.thrusting && !s.dead) this.drawFlame(ctx, s, world); // le réacteur trahit la direction
+      let gunIdx = 0; // s.guns est construit dans l'ordre des modules gun (recompute)
       for (const m of s.mods) {
         const d = m.def;
         const px = m.gx - s.W / 2, py = m.gy - s.H / 2;
@@ -80,29 +149,51 @@
           ctx.fillStyle = `rgba(255,220,140,${0.35 + 0.3 * g})`;
           ctx.fillRect(px + 0.5, py + 0.5, d.size[0] - 1, d.size[1] - 1);
         }
-        if (d.cat === 'gun' && !s.dead) { // canon orienté
-          ctx.strokeStyle = '#E8705F'; ctx.lineWidth = 0.8;
+        if (d.cat === 'gun' && !s.dead) { // canon orienté (aim = visée réelle du contrôle de tir)
+          const gun = s.guns && s.guns[gunIdx];
+          const aim = (gun && gun.aim !== undefined) ? gun.aim - s.angle : 0;
+          gunIdx++;
+          ctx.strokeStyle = '#E8705F'; ctx.lineWidth = 0.8 / z;
           ctx.beginPath(); ctx.moveTo(px + d.size[0] / 2, py + d.size[1] / 2);
-          ctx.lineTo(px + d.size[0] / 2 + Math.cos(g.aim !== undefined ? g.aim - s.angle : 0) * 3.5,
-                     py + d.size[1] / 2 + Math.sin(g.aim !== undefined ? g.aim - s.angle : 0) * 3.5);
+          ctx.lineTo(px + d.size[0] / 2 + Math.cos(aim) * 3.5, py + d.size[1] / 2 + Math.sin(aim) * 3.5);
           ctx.stroke();
         }
-        if (d.cat === 'tank') { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 0.5; ctx.strokeRect(px + 0.5, py + 0.5, d.size[0] - 1, d.size[1] - 1); }
+        if (d.cat === 'tank') { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 0.5 / z; ctx.strokeRect(px + 0.5, py + 0.5, d.size[0] - 1, d.size[1] - 1); }
       }
       ctx.restore();
 
-      /* bulle de bouclier */
+      /* fumée du réacteur */
+      if (s.thrusting && !s.dead && C.PARTICLES && Math.random() < 0.3 && world.particles.length < 500) {
+        const ex = s.x - Math.cos(s.angle) * (s.W / 2 + 3), ey = s.y - Math.sin(s.angle) * (s.H / 2 + 3);
+        world.spawnParticles(ex, ey, 1, Math.random() < 0.5 ? '#B87A4A' : '#6E6E6E', 6);
+      }
+
+      /* bulle de bouclier : épaisseur d'écran constante */
       if (!s.dead && s.shieldPool > 0 && s.shieldRadius > 0) {
-        ctx.strokeStyle = 'rgba(79,193,233,0.6)'; ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(79,193,233,0.6)'; ctx.lineWidth = Math.max(1, 1.2 / z);
         ctx.beginPath(); ctx.arc(s.x, s.y, s.shieldRadius, 0, Math.PI * 2); ctx.stroke();
       }
       /* marqueur joueur */
       if (s.isPlayer) {
-        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1;
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = Math.max(1, 1 / z);
         ctx.beginPath(); ctx.arc(s.x, s.y, s.radius() + 6, 0, Math.PI * 2); ctx.stroke();
       }
       /* fumée d'épave */
       if (s.dead && Math.random() < 0.25) world.spawnParticles(s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10, 1, '#333');
+    },
+
+    /* flamme de réacteur : derrière chaque cœur, longueur oscillante */
+    drawFlame(ctx, s, world) {
+      const len = 2.2 + 1.4 * Math.sin(world.time * 28 + s.id * 3) + Math.random() * 1.2;
+      for (const m of s.mods) {
+        const d = m.def;
+        if (d.cat !== 'core') continue;
+        const px = m.gx - s.W / 2, py = m.gy - s.H / 2;
+        ctx.fillStyle = 'rgba(255,140,50,0.85)';
+        ctx.fillRect(px - len, py + d.size[1] * 0.2, len, d.size[1] * 0.6);
+        ctx.fillStyle = 'rgba(255,235,170,0.95)';
+        ctx.fillRect(px - len * 0.45, py + d.size[1] * 0.32, len * 0.45, d.size[1] * 0.36);
+      }
     },
 
     /* MINI-MAP : haut-droite, fond noir, gris clair → gris foncé selon les cœurs (SPEC §7) */
@@ -143,7 +234,7 @@
           const n = Math.max(1, Math.min(8, s.cores));                              // PLUS de cœurs = PLUS visible
           shade = C.GRAY_SHADES[n - 1];
         }
-        if (s.dead) { // icône épave ⧉
+        if (s.dead) { // icône épave
           ctx.fillStyle = shade; ctx.fillRect(bx - 2, by - 2, 4, 4);
           ctx.strokeStyle = '#C8C8C8'; ctx.lineWidth = 0.6; ctx.strokeRect(bx - 3, by - 3, 6, 6);
         } else { ctx.fillStyle = shade; ctx.fillRect(bx - 1.5, by - 1.5, 3, 3); }

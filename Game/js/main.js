@@ -42,6 +42,14 @@
     game.player = p;
     return p;
   };
+  /* cadrage caméra : le vaisseau occupe ~75 % du petit côté de l'écran (demande joueur) */
+  game.autoFrame = function () {
+    const p = game.player; if (!p || p.dead) return;
+    const cv = document.getElementById('game');
+    const target = 0.75 * Math.min(cv.clientWidth || 800, cv.clientHeight || 600);
+    game.cam.z = Math.max(SG.CONFIG.ZOOM_MIN, Math.min(SG.CONFIG.ZOOM_MAX, target / Math.max(6, Math.max(p.W, p.H))));
+  };
+
   game.respawnPlayer = function () {
     const old = game.player;
     const n = game.world.nearestStation(old ? old.x : SG.CONFIG.MAP_W / 2, old ? old.y : SG.CONFIG.MAP_H / 2);
@@ -74,8 +82,8 @@
         if (document.getElementById('market').classList.contains('hidden')) { game.paused = true; ui.openMarket(); } else ui.closeAll();
       }
       if (e.key.toLowerCase() === 'h') ui.toggleHelp();
-      if (e.key === '+' || e.key === '=') game.cam.z = Math.min(5, game.cam.z * 1.15);
-      if (e.key === '-') game.cam.z = Math.max(0.3, game.cam.z / 1.15);
+      if (e.key === '+' || e.key === '=') game.cam.z = Math.min(SG.CONFIG.ZOOM_MAX, game.cam.z * 1.15);
+      if (e.key === '-') game.cam.z = Math.max(SG.CONFIG.ZOOM_MIN, game.cam.z / 1.15);
       if (e.key.toLowerCase() === 'x' && p && !p.dead) { // couper/activer le brouilleur (aide §X)
         p.jammerOff = !p.jammerOff; p.recompute();
         ui.toast(p.jammerOff ? 'Brouilleur coupé — tu redeviens visible' : 'Brouilleur actif — gris foncé sur la mini-map', '#8A8F98');
@@ -85,10 +93,10 @@
 
     /* clic : désigner une cible (les guns tirent en autonomie) */
     const cv = document.getElementById('game');
-    /* zoom molette (0,3× → 5×) — la map fait 14 000 px, il faut pouvoir dézoomer */
+    /* zoom molette — borné par config : dézoom raisonnable (anti-freeze), zoom fort pour voir le vaisseau */
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      game.cam.z = Math.max(0.3, Math.min(5, game.cam.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      game.cam.z = Math.max(SG.CONFIG.ZOOM_MIN, Math.min(SG.CONFIG.ZOOM_MAX, game.cam.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
     }, { passive: false });
     cv.addEventListener('mousedown', (e) => {
       if (game.paused) return;
@@ -178,7 +186,8 @@
       game.paused = true;
       game.ui.openWorkshop();
       game.ui.applyPreset(); // vaisseau de départ 10 $ posé d'office : le cœur EST le moteur, avec 50 UF le vaisseau vole dès [Lancer]
-      game.ui.toast('Bienvenue. Vaisseau de départ assemblé (10 $) : modifie-le ou clique [Lancer]. Le cœur = ton moteur. Aucun objectif — le monde est à toi.', '#E8C15A');
+      game.autoFrame();
+      game.ui.toast('Bienvenue. Vaisseau de départ assemblé : modifie-le ou clique [Lancer]. ⚙ = paramètres et aide. Aucun objectif — le monde est à toi.', '#E8C15A');
     }
     game.world.maintainAI();
 

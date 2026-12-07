@@ -226,6 +226,7 @@
 
       /* poussée + consommation de fuel (les distances comptent, SPEC §2.1) */
       this.thrusting = false;
+      this.lastBurn = 0; // conso instantanée UF/s (affichée en % du réservoir dans le HUD)
       if ((ctrl.thrust || 0) > 0) {
         const v = Math.hypot(this.vx, this.vy);
         const burn = (this.mass / 1000) * 1.2 * (1 + 1.5 * Math.pow(v / Math.max(this.vmax, 1), 2)) * dt;
@@ -237,6 +238,7 @@
           this.vx += Math.cos(this.angle) * a * dt;
           this.vy += Math.sin(this.angle) * a * dt;
           this.thrusting = true;
+          this.lastBurn = burn / dt; // UF/s consommées à cette instant
         } else if (this.isPlayer && !(this._fuelWarn > 0)) { this._fuelWarn = 2.5; world.notify('Plus de fuel !', '#D8574E'); } // limité : 1 toast / 2,5 s
       }
       /* frottement spatial (jouabilité) + plafond de vitesse */

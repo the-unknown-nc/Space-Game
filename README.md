@@ -8,4 +8,4 @@ Sandbox spatial pixel-art jouable dans le navigateur. **Pour jouer : ouvrez [`Ga
 
 ## Aperçu
 
-Vous partez avec **10 $** : un cœur, un réservoir, une coque. Construisez, commerciez, percez, volez. Aucun objectif imposé.
+Vous partez avec **10 000 000 $** et un vaisseau de départ pré-assemblé (cœur + réservoir + coque). Construisez, commerciez, percez, volez. Aucun objectif imposé.

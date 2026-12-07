@@ -1,10 +1,12 @@
-/* ui.js — HUD, WORKSHOP (construction/sauvegarde de builds), MARCHÉ (fuel ±indices, -30 %),
-   toasts, aide. L'UI informe, ne prescrit jamais d'objectif (SPEC §1, §8). */
+/* ui.js — HUD minimal (essence %, conso fuel %/s, énergie W), WORKSHOP refait (grille zoomable
+   molette + pan clic droit, palette en cartes 3/rangée, filtres en haut), MARCHÉ (fuel ±indices,
+   -30 %), panneau ⚙ (paramètres + aide), toasts. L'UI informe, ne prescrit jamais d'objectif. */
 (function () {
   const SG = (typeof window !== 'undefined') ? (window.SG = window.SG || {}) : (global.SG = global.SG || {});
 
   const $ = (id) => document.getElementById(id);
-  const fmt$ = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M$' : n >= 1000 ? (n / 1000).toFixed(1) + 'k$' : (Math.round(n * 100) / 100) + '$';
+  const fmt$ = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M$' : n >= 1000 ? (n / 1000).toFixed(1) + 'k$' : (Math.round(n * 100) / 100) + '$';
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const UI = {
     init(game) {
@@ -15,11 +17,13 @@
       this.filterMax = '';
       this.filterPrec = 'all';
       this.hover = null;
-      this.cell = 12;
+      this.cell = 16;                      // zoom de la grille workshop (6..40, molette)
+      this.vx = 0; this.vy = 0;            // coin de vue (pan) en cases
+      this.pan = null;                     // drag clic droit en cours
       this.globalMap = false;
 
       this.wscan = $('wscan'); this.wctx = this.wscan.getContext('2d');
-      this.bindWorkshop(); this.bindMarket(); this.bindHelp();
+      this.bindWorkshop(); this.bindMarket(); this.bindSettings(); this.bindGear();
     },
 
     toast(msg, color) {
@@ -32,19 +36,43 @@
       while (box.children.length > 5) box.firstChild.remove();
     },
 
-    /* ================= HUD ================= */
+    /* ================= HUD MINIMAL (demande joueur : rien d'autre à l'écran) ================= */
     updateHUD() {
       const p = this.game.player, w = this.world;
       if (!p) return;
-      $('h-money').textContent = fmt$(w.money);
-      $('h-fuel').textContent = `${Math.round(p.fuel.pool + p.fuel.hot)} / ${p.ufCap} UF` + (p.fuel.hot > 0 ? ` (dont ${Math.round(p.fuel.hot)} volé)` : '');
-      $('h-speed').textContent = `${Math.round(Math.hypot(p.vx, p.vy))} / ${Math.round(p.vmax)} px/s`;
-      $('h-cores').textContent = `${p.cores} cœur(s) — signature : ${p.hasJammer ? 'gris foncé (brouillé)' : SG.CONFIG.GRAY_SHADES[Math.max(0, Math.min(7, p.cores - 1))]}`;
-      $('h-w').textContent = `${Math.round(p.idleW)} / ${p.wBudget} W`;
-      $('h-radar').textContent = `détection ${Math.round(p.radarRange)} px · siphon ${p.siphonRate} UF/s`;
+      const uf = p.fuel.pool + p.fuel.hot;
+      const pct = p.ufCap > 0 ? Math.round(uf / p.ufCap * 100) : 0;
+      const burn = p.ufCap > 0 ? (p.lastBurn / p.ufCap * 100) : 0;
+      $('h-fuel').textContent = `⛽ essence ${pct} % (${Math.round(uf)}/${p.ufCap} UF)`;
+      $('h-burn').textContent = `conso fuel ${burn.toFixed(1)} %/s`;
+      $('h-w').textContent = `⚡ énergie ${Math.round(p.idleW)}/${p.wBudget} W`;
+      $('h-speed').textContent = `${Math.round(Math.hypot(p.vx, p.vy))} px/s`;
       const st = w.dockedAt(p);
-      $('h-dock').textContent = st ? `⚓ Amarré : ${st.name} — [B] workshop · [M] marché` : '';
+      $('h-dock').textContent = st ? `⚓ ${st.name} — [B] workshop · [M] marché` : '';
       $('h-minimap-label').textContent = this.globalMap ? 'CARTE GLOBALE (cœurs 7+)' : 'DÉTECTION LOCALE';
+    },
+
+    /* ================= ENGRENAGE / PARAMÈTRES + AIDE ================= */
+    bindGear() { $('gear').onclick = () => this.toggleHelp(); },
+    bindSettings() {
+      $('help-close').onclick = () => this.closeAll();
+      $('s-zoom').oninput = (e) => { this.game.cam.z = SG.CONFIG.ZOOM_MIN * Math.pow(SG.CONFIG.ZOOM_MAX / SG.CONFIG.ZOOM_MIN, e.target.value / 100); };
+      $('s-frame').onclick = () => { this.game.autoFrame(); this.closeAll(); };
+      $('s-particles').onchange = (e) => { SG.CONFIG.PARTICLES = e.target.checked; };
+      $('s-decor').onchange = (e) => { SG.CONFIG.DECOR = e.target.checked; };
+    },
+    syncSettings() {
+      const c = this.game.cam, C = SG.CONFIG;
+      $('s-zoom').value = Math.round(100 * Math.log(c.z / C.ZOOM_MIN) / Math.log(C.ZOOM_MAX / C.ZOOM_MIN));
+      $('s-money').textContent = fmt$(this.world.money);
+      $('s-particles').checked = !!SG.CONFIG.PARTICLES;
+      $('s-decor').checked = !!SG.CONFIG.DECOR;
+    },
+    toggleHelp() {
+      const h = $('help');
+      h.classList.toggle('hidden');
+      this.game.paused = !h.classList.contains('hidden');
+      if (!h.classList.contains('hidden')) this.syncSettings();
     },
 
     /* ================= WORKSHOP ================= */
@@ -60,17 +88,57 @@
 
       this.wscan.addEventListener('mousemove', (e) => {
         const r = this.wscan.getBoundingClientRect();
-        this.hover = { gx: Math.floor((e.clientX - r.left) / this.cell), gy: Math.floor((e.clientY - r.top) / this.cell) };
+        this.hover = { gx: Math.floor(this.vx + (e.clientX - r.left) / this.cell), gy: Math.floor(this.vy + (e.clientY - r.top) / this.cell) };
+        if (this.pan) { // pan clic droit
+          const dx = e.clientX - this.pan.mx, dy = e.clientY - this.pan.my;
+          if (Math.abs(dx) + Math.abs(dy) > 4) this.pan.moved = true;
+          this.vx = this.pan.vx - dx / this.cell; this.vy = this.pan.vy - dy / this.cell;
+          this.clampView();
+        }
         this.drawGrid();
       });
       this.wscan.addEventListener('mouseleave', () => { this.hover = null; this.drawGrid(); });
       this.wscan.addEventListener('click', () => this.placeSelected());
-      this.wscan.addEventListener('contextmenu', (e) => { e.preventDefault(); this.removeAt(); });
+      this.wscan.addEventListener('contextmenu', (e) => e.preventDefault());
+      /* clic droit = retirer un module ; clic droit GLISSÉ = déplacer la vue */
+      this.wscan.addEventListener('mousedown', (e) => {
+        if (e.button === 2) this.pan = { mx: e.clientX, my: e.clientY, vx: this.vx, vy: this.vy, moved: false };
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (e.button !== 2 || !this.pan) return;
+        const dragged = this.pan.moved; this.pan = null;
+        if (!dragged) this.removeAt();
+        this.drawGrid();
+      });
+      /* molette sur la grille : zoom centré sur le curseur */
+      this.wscan.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const r = this.wscan.getBoundingClientRect();
+        const mx = e.clientX - r.left, my = e.clientY - r.top;
+        const wx = this.vx + mx / this.cell, wy = this.vy + my / this.cell;
+        this.cell = clamp(this.cell * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 6, 40);
+        this.vx = wx - mx / this.cell; this.vy = wy - my / this.cell;
+        this.clampView(); this.drawGrid();
+      }, { passive: false });
+
       this.renderPalette();
+    },
+
+    clampView() {
+      const g = SG.CONFIG.GRID, vis = this.wscan.width / this.cell;
+      this.vx = clamp(this.vx, 0, Math.max(0, g - vis));
+      this.vy = clamp(this.vy, 0, Math.max(0, g - vis));
+    },
+    centerView() { // centre la vue sur le vaisseau
+      const p = this.game.player, vis = this.wscan.width / this.cell;
+      const cx = p ? p.W / 2 : SG.CONFIG.GRID / 2;
+      this.vx = clamp(cx - vis / 2, 0, Math.max(0, SG.CONFIG.GRID - vis));
+      this.vy = this.vx;
     },
 
     openWorkshop() {
       $('workshop').classList.remove('hidden');
+      this.centerView();
       this.refreshBuildList();
       this.drawGrid();
     },
@@ -82,6 +150,7 @@
       $('help').classList.add('hidden');
       this.game.paused = false;
       this.game.autosave();
+      if (this.game.autoFrame) this.game.autoFrame(); // recadre le vaisseau à ~75 % de l'écran
     },
 
     refreshBuildList() {
@@ -93,6 +162,7 @@
       }
     },
 
+    /* palette : CARTES 3 par rangée (demande joueur), filtres en haut */
     renderPalette() {
       const list = $('plist'); list.innerHTML = '';
       const max = parseFloat(this.filterMax) || Infinity;
@@ -100,25 +170,26 @@
         (this.filterCat === 'all' || m.cat === this.filterCat) &&
         m.price <= max &&
         (this.filterPrec === 'all' || m.precision === this.filterPrec || (!m.precision && this.filterPrec === 'none')));
-      $('p-count').textContent = `${SG.MODULES.length} modules au catalogue · ${all.length} affichés`;
-      all = all.slice(0, 140); // liste virtuelle simple
+      $('p-count').textContent = `${SG.MODULES.length} modules · ${all.length} affichés`;
+      all = all.slice(0, 180); // liste virtuelle simple
       for (const m of all) {
         const el = document.createElement('div');
-        el.className = 'mod-item' + (this.selModule === m ? ' sel' : '');
-        el.style.borderLeftColor = SG.CATS[m.cat].color;
+        el.className = 'mod-card' + (this.selModule === m ? ' sel' : '');
         const stats = [];
         if (m.damage) stats.push(`${m.damage} dmg × ${m.rate}/s`);
         if (m.range) stats.push(`${m.range}px`);
-        if (m.precision) stats.push(m.precision === 'predictive' ? 'prédictif' : 'in-sight');
+        if (m.precision) stats.push(m.precision === 'predictive' ? 'préd.' : 'in-sight');
         if (m.extra.thrust) stats.push(`poussée ${m.extra.thrust}`);
         if (m.extra.cap) stats.push(`${m.extra.cap} UF`);
         if (m.extra.pool) stats.push(`bouclier ${m.extra.pool}`);
-        if (m.extra.radarRange) stats.push(`radar +${m.extra.radarRange}px`);
+        if (m.extra.radarRange) stats.push(`radar +${m.extra.radarRange}`);
         if (m.extra.siphonRate) stats.push(`${m.extra.siphonRate} UF/s`);
         if (m.extra.wGen) stats.push(`+${m.extra.wGen} W`);
         if (m.wIdle) stats.push(`${m.wIdle} W/min`);
-        stats.push(`${m.weight} kg`, `${m.hp} PV`, `${m.size[0]}x${m.size[1]}`);
-        el.innerHTML = `<b>${m.name}</b> — <span class="price">${fmt$(m.price)}</span><br><small>${stats.join(' · ')}</small>`;
+        stats.push(`${m.weight}kg`, `${m.hp}PV`, `${m.size[0]}×${m.size[1]}`);
+        el.innerHTML = `<div class="chip" style="background:${SG.CATS[m.cat].color}"></div>` +
+          `<div class="mc-body"><b title="${m.name}">${m.name}</b><span class="mc-stats">${stats.join(' · ')}</span></div>` +
+          `<span class="price">${fmt$(m.price)}</span>`;
         el.onclick = () => { this.selModule = m; this.renderPalette(); this.drawGrid(); };
         list.appendChild(el);
       }
@@ -126,10 +197,17 @@
 
     drawGrid() {
       const p = this.game.player, ctx = this.wctx, cell = this.cell, g = SG.CONFIG.GRID;
+      const size = this.wscan.width;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = '#0A0A0F'; ctx.fillRect(0, 0, 480, 480);
+      ctx.fillStyle = '#0A0A0F'; ctx.fillRect(0, 0, size, size);
+      ctx.translate(-this.vx * cell, -this.vy * cell);
       ctx.strokeStyle = '#16161F';
-      for (let i = 0; i <= g; i++) { ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, g * cell); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(g * cell, i * cell); ctx.stroke(); }
+      const gx0 = Math.floor(this.vx), gx1 = Math.ceil(this.vx + size / cell);
+      const gy0 = Math.floor(this.vy), gy1 = Math.ceil(this.vy + size / cell);
+      for (let i = gx0; i <= gx1; i++) { ctx.beginPath(); ctx.moveTo(i * cell, gy0 * cell); ctx.lineTo(i * cell, gy1 * cell); ctx.stroke(); }
+      for (let j = gy0; j <= gy1; j++) { ctx.beginPath(); ctx.moveTo(gx0 * cell, j * cell); ctx.lineTo(gx1 * cell, j * cell); ctx.stroke(); }
+      /* zone de grille (40×40) délimitée */
+      ctx.strokeStyle = '#3A3A4A'; ctx.strokeRect(0, 0, g * cell, g * cell);
       if (!p) return;
       for (const m of p.mods) {
         ctx.fillStyle = SG.CATS[m.def.cat].color;
@@ -176,7 +254,7 @@
       this.drawGrid();
     },
 
-    applyPreset(opts) { /* vaisseau de départ : exactement 10 $ (SPEC §3.1) ; gratuit = vaisseau de secours */
+    applyPreset(opts) { /* vaisseau de départ : exactement 10 $ de modules (SPEC §3.1) ; gratuit = secours */
       const free = !!(opts && opts.free);
       const p = this.game.player, w = this.world;
       const find = (cat, tier, incl) => SG.MODULES.find((m) => m.cat === cat && m.tier === tier && (!incl || incl(m)));
@@ -191,7 +269,7 @@
       p.fuel.pool = Math.min(p.ufCap, 50); // réserve de démarrage offerte à la station
       p.initialMods = p.mods.length;
       this.drawGrid();
-      this.toast('Vaisseau de départ assemblé (10 $) + 50 UF offertes', '#69C25A');
+      if (!opts || !opts.silent) this.toast('Vaisseau de départ assemblé (10 $) + 50 UF offertes', '#69C25A');
     },
 
     saveBuild() {
@@ -267,11 +345,7 @@
       this.toast(`Fuel vendu : +${fmt$(total)} (légitime ${fmt$(legit)} · volé ${fmt$(hot)})`, '#69C25A');
       p.fuel.pool = 0; p.fuel.hot = 0;
       this.refreshMarket();
-    },
-
-    /* ================= AIDE ================= */
-    bindHelp() { $('help-close').onclick = () => this.closeAll(); },
-    toggleHelp() { $('help').classList.toggle('hidden'); this.game.paused = !$('help').classList.contains('hidden'); }
+    }
   };
 
   SG.UI = UI;

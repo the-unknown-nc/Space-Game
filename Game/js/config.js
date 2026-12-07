@@ -8,7 +8,11 @@
     MAP_W: 14000,
     MAP_H: 14000,
 
-    START_MONEY: 10,        // le joueur démarre avec 10 $ (SPEC §3.1)
+    START_MONEY: 10000000,  // le joueur démarre avec 10 000 000 $ (demande joueur — la spec d'origine était 10 $)
+    ZOOM_MIN: 0.5,          // dézoom max : garde une zone raisonnable à l'écran (anti-freeze)
+    ZOOM_MAX: 160,          // zoom max : un petit vaisseau peut remplir l'écran
+    PARTICLES: true,        // particules/fumée (désactivable dans les paramètres ⚙)
+    DECOR: true,            // décor génératif (nébuleuses, astéroïdes) générés à la volée (désactivable)
     RESALE: 0.70,           // revente modules et fuel volé : -30 % (SPEC §4)
     WRECK_SECONDS: 600,     // vaisseau sans cœur : 10 minutes sur place (SPEC §6)
     DETECT_BASE: 600,       // portée de détection sans radar (px)
