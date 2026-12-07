@@ -11,14 +11,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #060609; fon
         padding: 6px 10px; background: rgba(6,6,9,0.8); }
 #gear:hover { border-color: #E8C15A; transform: rotate(30deg); }
 
-/* HUD minimal : essence %, conso fuel %/s, énergie W, vitesse */
+/* HUD minimal : essence %, conso fuel %/s, vitesse */
 #hud { position: fixed; top: 10px; left: 10px; z-index: 5; font-size: 12px; line-height: 1.6;
        background: rgba(6,6,9,0.72); border: 1px solid #26262F; padding: 7px 10px; }
 #h-fuel { color: #E8C15A; }
 #h-burn { color: #B87A4A; }
-#h-w { color: #4FC1E9; }
 #h-speed { color: #6E6E6E; font-size: 11px; }
 #h-dock { color: #69C25A; font-size: 11px; }
+
+/* aucune barre de défilement visible (demande joueur) */
+#plist, .panel, #toasts { scrollbar-width: none; -ms-overflow-style: none; }
+#plist::-webkit-scrollbar, .panel::-webkit-scrollbar, #toasts::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 #toasts { position: fixed; bottom: 14px; right: 14px; z-index: 6; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .toast { background: rgba(10,10,15,0.92); border: 1px solid #E8C15A; padding: 6px 10px; font-size: 12px; max-width: 420px; }

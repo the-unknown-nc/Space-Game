@@ -139,29 +139,46 @@
   }
 
   /* ---------- boucle ---------- */
+  /* ANTI-PLANTAGE : la boucle ne meurt JAMAIS. Toute exception (rendu, IA, collision...)
+     est attrapée, signalée une fois par 2 s, et le jeu continue — plus jamais d'écran vide
+     avec seulement l'UI. rAF est réarmé dans tous les cas. */
   let lastT = 0;
   function loop(t) {
-    const dt = Math.min(0.05, (t - lastT) / 1000 || 0.016);
-    lastT = t;
-    const w = game.world;
-
-    if (!game.paused) {
-      w.playerCtrl = playerCtrl();
-      w.update(dt);
-      siphon(dt);
-      game.saveTimer += dt;
-      if (game.saveTimer > 10) { game.saveTimer = 0; game.autosave(); }
-    }
-
-    /* caméra : suit le joueur (ou son épave) */
-    if (game.player) { game.cam.x = game.player.x; game.cam.y = game.player.y; }
-
-    const cv = document.getElementById('game');
-    if (cv.width !== cv.clientWidth) { cv.width = cv.clientWidth; cv.height = cv.clientHeight; }
-    SG.Render.draw(cv.getContext('2d'), w, game.cam, cv.width, cv.height);
-    SG.Render.drawMinimap(document.getElementById('minimap').getContext('2d'), w, game.player, game.minimapGlobal);
-    game.ui.updateHUD();
     requestAnimationFrame(loop);
+    try {
+      const dt = Math.min(0.05, (t - lastT) / 1000 || 0.016);
+      lastT = t;
+      const w = game.world;
+      if (!w) return;
+
+      if (!game.paused) {
+        w.playerCtrl = playerCtrl();
+        w.update(dt);
+        siphon(dt);
+        game.saveTimer += dt;
+        if (game.saveTimer > 10) { game.saveTimer = 0; game.autosave(); }
+      }
+
+      /* caméra : suit le joueur (ou son épave) ; garde anti-NaN */
+      if (game.player) {
+        if (isFinite(game.player.x) && isFinite(game.player.y)) { game.cam.x = game.player.x; game.cam.y = game.player.y; }
+      }
+      if (!isFinite(game.cam.x) || !isFinite(game.cam.y)) { game.cam.x = SG.CONFIG.MAP_W / 2; game.cam.y = SG.CONFIG.MAP_H / 2; }
+      if (!isFinite(game.cam.z) || game.cam.z < SG.CONFIG.ZOOM_MIN || game.cam.z > SG.CONFIG.ZOOM_MAX) game.cam.z = 2;
+
+      const cv = document.getElementById('game');
+      if (cv.width !== cv.clientWidth) { cv.width = cv.clientWidth; cv.height = cv.clientHeight; }
+      SG.Render.draw(cv.getContext('2d'), w, game.cam, cv.width, cv.height);
+      SG.Render.drawMinimap(document.getElementById('minimap').getContext('2d'), w, game.player, game.minimapGlobal);
+      game.ui.updateHUD();
+    } catch (e) {
+      const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (!game._lastErrAt || now - game._lastErrAt > 2000) {
+        game._lastErrAt = now;
+        console.error('[Space-Game] erreur attrapée, la partie continue :', e);
+        if (game.ui) game.ui.toast('Erreur corrigée automatiquement — la partie continue', '#D8574E');
+      }
+    }
   }
 
   /* ---------- amorçage ---------- */

@@ -40,9 +40,15 @@ function check(name, cond) {
   const guns = SG.MODULES.filter((m) => m.cat === 'gun');
   check(`guns : précision prédictif (×~2.5) vs in-sight (×~1.6) — ${guns.length} guns`, guns.length > 300);
   // comparaison au tier 2 : au tier 0 le clamp de prix [0.5, 5] égalise tout à 5 $
-  const pred = guns.find((g) => g.precision === 'predictive' && g.tier === 2 && g.range === 400 && g.coverage === null);
-  const ins = guns.find((g) => g.precision === 'insight' && g.tier === 2 && g.range === 400 && g.coverage === null);
+  const pred = guns.find((g) => g.precision === 'predictive' && g.tier === 2 && g.range === 400 && g.coverage === null && g.extra.weapon === 'canon');
+  const ins = guns.find((g) => g.precision === 'insight' && g.tier === 2 && g.range === 400 && g.coverage === null && g.extra.weapon === 'canon');
   check(`prédictif plus cher qu'in-sight à specs égales (${pred && pred.price} vs ${ins && ins.price})`, pred && ins && pred.price > ins.price);
+  const lasers = SG.MODULES.filter((m) => m.cat === 'gun' && m.extra.weapon === 'laser');
+  const canons = SG.MODULES.filter((m) => m.cat === 'gun' && m.extra.weapon === 'canon');
+  check(`armes : canons à projectile (${canons.length}) ET lasers (${lasers.length})`, canons.length > 300 && lasers.length > 300);
+  const engines = SG.MODULES.filter((m) => m.cat === 'engine');
+  check(`moteurs posables : ${engines.length} moteurs, tous avec poussée > 0`, engines.length >= 60 && engines.every((m) => m.extra.thrust > 0));
+  check('plus aucun module catégorie énergie (fuel = seule ressource)', SG.MODULES.every((m) => m.cat !== 'energy') && SG.CATS.energy === undefined);
   const noRarity = SG.MODULES.every((m) => !m.rarity && !m.durability);
   check('aucune rareté / usure / durabilité dans les données', noRarity);
   const noSig = SG.MODULES.every((m) => m.signature === undefined);
@@ -56,13 +62,15 @@ function check(name, cond) {
   const core = SG.MODULES.find((m) => m.cat === 'core' && m.tier === 0 && m.size[0] === 1 && m.extra.fuelType === 1);
   const tank = SG.MODULES.find((m) => m.cat === 'tank' && m.tier === 0 && m.size[0] === 2 && m.extra.cap === 300);
   check('premier module doit être un cœur', p.canPlace(hullDef, 19, 19) === false && p.canPlace(core, 19, 18) === true);
-  // layout sans chevauchement : cœur 1x2, réservoir 2x2, 8 coques 1x1 — total 4 + 2 + 8×0.5 = 10 $
-  const placed = p.place(core, 19, 18) && p.place(tank, 19, 20); // réservoir 2x2 adjacent au cœur (contiguïté)
-  for (const [x, y] of [[18, 18], [20, 18], [18, 19], [20, 19], [18, 20], [18, 21], [19, 22], [20, 22]]) placed && p.place(hullDef, x, y);
-  check('tous les modules du build sont posés (10 modules)', p.mods.length === 10);
+  // layout de départ : cœur 1x2 + réservoir 2x2 + 2 moteurs équilibrés + 8 coques
+  const engine = SG.MODULES.find((m) => m.cat === 'engine' && m.tier === 0 && m.size[0] === 1 && m.name.includes('standard'));
+  const placed = p.place(core, 19, 18) && p.place(tank, 19, 20) && p.place(engine, 18, 19) && p.place(engine, 21, 20);
+  for (const [x, y] of [[18, 18], [20, 18], [18, 20], [21, 19], [18, 21], [21, 21], [19, 22], [20, 22]]) placed && p.place(hullDef, x, y);
+  check('tous les modules du build sont posés (12 modules)', p.mods.length === 12);
   const buildCost = p.mods.reduce((s, m) => s + m.def.price, 0);
-  check('build de départ = 10,00 $ (SPEC §3.1)', Math.abs(buildCost - 10) < 0.01);
-  check('agrégats : 1 cœur, 300 UF, masse > 0', p.cores === 1 && p.ufCap === 300 && p.mass > 0);
+  check(`build de départ chiffré exactement (${buildCost} $)`, Math.abs(buildCost - p.value) < 0.01);
+  check('agrégats : 1 cœur, 2 moteurs, 300 UF, POUSSÉE > 0 (les moteurs poussent)', p.cores === 1 && p.engines === 2 && p.ufCap === 300 && p.thrust > 0);
+  check('équilibre moteur : bras de couple ≈ 0 (moteurs symétriques, Newton)', Math.abs(p.torqueArmY) < 0.01);
   p.initialMods = p.mods.length; // simule le lancement (requis par hasHole())
   const refund = p.removeAt(18, 18);
   check('retrait = revente à -30 % (SPEC §4)', refund && refund.price === hullDef.price && Math.abs(refund.price * SG.CONFIG.RESALE - hullDef.price * 0.7) < 1e-9);
@@ -108,6 +116,9 @@ function check(name, cond) {
   check(`≥ 120 IA en permanence (${ai.length})`, ai.length >= 120);
   const withAI = ai.filter((s) => s.ai);
   check('chaque IA a un contrôleur + vaisseau pré-créé', withAI.length === ai.length);
+  check('TEST IA : chaque vaisseau validé avant livraison (cœur, moteur, réservoir, poussée/masse confortable)',
+    ai.every((s) => SG.validateShip(s)) && ai.every((s) => s.engines >= 1 && s.ufCap > 0 && s.vmax >= 25));
+  check('équilibre des IA : bras de couple faible (pas de vaisseau qui vrille)', ai.every((s) => Math.abs(s.torqueArmY) < 2));
   world.update(0.016);
   check('le monde tourne (batailles IA-IA possibles, cibles assignées)', world.ships.length > 0);
 

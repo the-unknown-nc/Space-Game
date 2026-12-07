@@ -4,47 +4,91 @@
 (function () {
   const SG = (typeof window !== 'undefined') ? (window.SG = window.SG || {}) : (global.SG = global.SG || {});
 
+  /* ---------- TEST de recevabilité : une IA ne reçoit son vaisseau QUE s'il est fonctionnel ----------
+     Au moins 1 cœur (alimentation), au moins 1 moteur, un réservoir, et surtout un rapport
+     poussée/masse confortable : jamais d'IA "à la limite" qui peine à bouger. */
+  SG.validateShip = function (s) {
+    if (!s || s.dead || s.cores < 1) return false;
+    if (s.engines < 1 || s.thrust <= 0) return false;
+    if (s.ufCap <= 0) return false;
+    if (s.vmax < 25 || s.accel < 8) return false; // en-dessous : le vaisseau ne répond plus
+    return true;
+  };
+
   /* ---------- builder : vaisseau IA pré-créé par rôle et tier ---------- */
   SG.makeAIShip = function (role, tier, x, y) {
+    let ship = buildAI(role, tier, x, y);
+    /* TEST avant livraison : si le build tiré au hasard n'est pas fonctionnel,
+       on reconstruit un vaisseau minimal GARANTI (cœur + réservoir + 2 moteurs équilibrés). */
+    if (!SG.validateShip(ship)) ship = rebuildMinimal(role, x, y);
+    return ship;
+  };
+
+  function buildAI(role, tier, x, y) {
     const ship = new SG.Ship({ role, x, y, angle: Math.random() * Math.PI * 2, name: `${role}-${Math.floor(Math.random() * 90 + 10)}` });
     const put = (def, gx, gy) => { if (def && ship.canPlace(def, gx, gy)) ship.place(def, gx, gy); };
-    const CX = SG.CONFIG.GRID / 2, CY = SG.CONFIG.GRID / 2;
+    const core1 = () => SG.pickModule('core', tier, (m) => m.size[0] === 1);
+    const tank2 = (t) => SG.pickModule('tank', t, (m) => m.size[0] === 2);
+    const eng1 = (t) => SG.pickModule('engine', t, (m) => m.size[0] === 1 && !m.extra.vectorial);
+    const gun1 = (t, prec) => SG.pickModule('gun', t, (m) => m.size[0] === 1 && m.precision === prec);
+    const one = (cat, t) => SG.pickModule(cat, t, (m) => m.size[0] === 1);
 
-    /* cœurs (1 à 3 selon rôle) */
+    /* cœurs (1 à 2 selon rôle) : le cœur alimente, il brûle le fuel */
     const nCores = role === 'hauler' || role === 'merchant' ? 1 : Math.random() < 0.35 ? 2 : 1;
-    put(SG.pickModule('core', tier), CX - 1, CY - 2);
-    if (nCores > 1) put(SG.pickModule('core', Math.max(0, tier - 1)), CX - 4, CY - 2);
+    put(core1(), 19, 18);
+    if (nCores > 1) put(core1(), 18, 18);
 
-    /* réservoirs */
+    /* réservoirs (adjacents au cœur) */
     const nTanks = role === 'hauler' ? 3 : role === 'merchant' ? 2 : 1;
-    for (let i = 0; i < nTanks; i++) put(SG.pickModule('tank', Math.max(0, tier - (i ? 1 : 0))), CX + i * 3, CY + 1);
+    put(tank2(tier), 19, 20);
+    if (nTanks > 1) put(tank2(Math.max(0, tier - 1)), 21, 21);
+    if (nTanks > 2) put(tank2(Math.max(0, tier - 1)), 21, 19);
 
-    /* guns */
+    /* MOTEURS — poussée égale, gy symétriques autour du centre (20) : couple ~0 (Newton) */
+    put(eng1(tier), nCores > 1 ? 17 : 18, 19);
+    put(eng1(tier), 21, 20);
+    if (role === 'hauler' || role === 'brawler') { put(eng1(tier), 18, 20); put(eng1(tier), 21, 19); }
+
+    /* guns (chaîne contiguë au-dessus du cœur) */
     const nGuns = role === 'brawler' ? 3 : (role === 'pirate' || role === 'hunter') ? 2 : role === 'hauler' ? 1 : (Math.random() < 0.5 ? 1 : 0);
+    const gunSpots = [[19, 17], [18, 17], [20, 17], [17, 17]];
     for (let i = 0; i < nGuns; i++) {
       const prec = role === 'hunter' || Math.random() < 0.4 ? 'predictive' : 'insight';
-      put(SG.pickModule('gun', Math.max(0, tier - Math.floor(i / 2)), (m) => m.precision === prec), CX - 3 + i * 2, CY - 4);
+      put(gun1(Math.max(0, tier - Math.floor(i / 2)), prec), gunSpots[i][0], gunSpots[i][1]);
     }
 
-    /* équipements de rôle */
-    if (role === 'pirate' || role === 'explorer') put(SG.pickModule('jammer', tier), CX + 3, CY - 1);
-    if (role === 'hunter' || role === 'explorer') put(SG.pickModule('radar', tier), CX - 3, CY);
-    if (role === 'hauler' || (role === 'merchant' && Math.random() < 0.4)) put(SG.pickModule('shield', tier), CX, CY - 1);
-    if (role === 'pirate') put(SG.pickModule('siphon', tier), CX + 2, CY + 3);
-    if (nGuns >= 2) put(SG.pickModule('energy', tier), CX + 1, CY - 1);
+    /* équipements de rôle (slots déterministes autour du réservoir) */
+    if (role === 'pirate' || role === 'explorer') put(one('jammer', tier), 18, 21);
+    if (role === 'hunter' || role === 'explorer') put(one('radar', tier), 21, 19);
+    if (role === 'hauler' || (role === 'merchant' && Math.random() < 0.4)) put(one('shield', tier), 19, 22);
+    if (role === 'pirate') put(one('siphon', tier), 20, 22);
 
     /* coque de remplissage */
     const nHull = 8 + Math.floor(Math.random() * 14) + tier * 2;
     let placed = 0, guard = 0;
     while (placed < nHull && guard++ < 400) {
-      const gx = CX - 5 + Math.floor(Math.random() * 11), gy = CY - 5 + Math.floor(Math.random() * 11);
+      const gx = 15 + Math.floor(Math.random() * 11), gy = 15 + Math.floor(Math.random() * 11);
       if (ship.canPlace(SG.pickModule('hull', Math.min(tier, 3)), gx, gy)) { ship.place(SG.pickModule('hull', Math.min(tier, 3)), gx, gy); placed++; }
     }
     ship.initialMods = ship.mods.length;
     ship.fuel.pool = 999999; // les IA ne gèrent pas la panne de carburant (hors périmètre joueur)
     ship.ai = new SG.AIController(ship);
     return ship;
-  };
+  }
+
+  /* vaisseau minimal GARANTI fonctionnel : layout fixe en modules T0 (toujours disponibles) */
+  function rebuildMinimal(role, x, y) {
+    const ship = new SG.Ship({ role, x, y, angle: Math.random() * Math.PI * 2, name: `${role}-${Math.floor(Math.random() * 90 + 10)}` });
+    const put = (def, gx, gy) => { if (def && ship.canPlace(def, gx, gy)) ship.place(def, gx, gy); };
+    put(SG.pickModule('core', 0, (m) => m.size[0] === 1), 19, 18);
+    put(SG.pickModule('tank', 0, (m) => m.size[0] === 2), 19, 20);
+    put(SG.pickModule('engine', 0, (m) => m.size[0] === 1 && !m.extra.vectorial), 18, 19);
+    put(SG.pickModule('engine', 0, (m) => m.size[0] === 1 && !m.extra.vectorial), 21, 20);
+    ship.initialMods = ship.mods.length;
+    ship.fuel.pool = 999999;
+    ship.ai = new SG.AIController(ship);
+    return ship;
+  }
 
   /* ---------- contrôleur : utility simple + machine à états ---------- */
   class AIController {

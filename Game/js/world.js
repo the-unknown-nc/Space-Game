@@ -3,12 +3,25 @@
 (function () {
   const SG = (typeof window !== 'undefined') ? (window.SG = window.SG || {}) : (global.SG = global.SG || {});
 
+  /* distance le long du rayon (dx,dy) jusqu'à l'entrée dans le cercle (cx,cy,r), ou null */
+  function rayCircle(x, y, dx, dy, cx, cy, r) {
+    const fx = x - cx, fy = y - cy;
+    const b = fx * dx + fy * dy;
+    const c = fx * fx + fy * fy - r * r;
+    if (c > 0 && b > 0) return null;
+    const disc = b * b - c;
+    if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc);
+    return t >= 0 ? t : 0;
+  }
+
   class World {
     constructor() {
       const C = SG.CONFIG;
       this.time = 0;
       this.ships = [];
       this.bullets = [];
+      this.beams = [];                            // rays de laser (effet visuel éphémère)
       this.particles = [];
       this.money = C.START_MONEY;                 // le joueur démarre avec 10 $ (SPEC §3.1)
       this.stations = SG.STATIONS.map((s) => Object.assign({}, s));
@@ -49,7 +62,7 @@
     onShipDeath(s) {
       if (s.isPlayer) { this.playerDied = true; this.rescueTimer = 3; s.isPlayer = false; s.role = 'wreck'; this.log('Vaisseau perdu ! Reprise dans un vaisseau de secours...', '#D8574E'); }
       else this.log(`${s.name} détruit — épave pillable ${Math.round(SG.CONFIG.WRECK_SECONDS / 60)}:00`, '#9A9A9A');
-      if (s.role) this.respawnQueue.push({ t: SG.CONFIG.AI_RESPAWN_MIN + Math.random() * (SG.CONFIG.AI_RESPAWN_MAX - SG.CONFIG.AI_RESPAWN_MIN), role: s.role });
+      if (s.role && s.role !== 'wreck') this.respawnQueue.push({ t: SG.CONFIG.AI_RESPAWN_MIN + Math.random() * (SG.CONFIG.AI_RESPAWN_MAX - SG.CONFIG.AI_RESPAWN_MIN), role: s.role });
     }
 
     /* ---------- IA : peuplement ≥ 120 en permanence (SPEC §2.2) ---------- */
@@ -105,6 +118,30 @@
       if (this.bullets.length >= SG.CONFIG.MAX_BULLETS) return;
       const sp = SG.CONFIG.BULLET_SPEED + (def.tier || 0) * 80;
       this.bullets.push({ x, y, vx: Math.cos(angle) * sp, vy: Math.sin(angle) * sp, dmg: def.damage, life: def.range / sp, owner });
+    }
+
+    addBeam(x1, y1, x2, y2) {
+      if (this.beams.length >= 300) return;
+      this.beams.push({ x1, y1, x2, y2, t: 0.12, max: 0.12 });
+    }
+
+    /* Raycast pour les lasers : premier obstacle sur le trajet = bouclier ENNEMI (les tirs
+       entrants cassent le bouclier) ou coque. Le porteur (owner) est exclu : ses tirs sortants
+       traversent son propre bouclier. Retourne { t, ship, shield }. */
+    raycast(x, y, angle, range, owner) {
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      let best = { t: range, ship: null, shield: false };
+      for (const s of this.ships) {
+        if (s === owner) continue;
+        const rr = s.radius() + 1;
+        if (s.shieldPool > 0 && s.shieldBrokenT <= 0 && s.shieldRadius > 0) {
+          const t = rayCircle(x, y, dx, dy, s.x, s.y, s.shieldRadius);
+          if (t !== null && t < best.t) best = { t, ship: s, shield: true };
+        }
+        const t2 = rayCircle(x, y, dx, dy, s.x, s.y, rr);
+        if (t2 !== null && t2 < best.t) best = { t: t2, ship: s, shield: false };
+      }
+      return best;
     }
 
     /* Explosion de réservoir : dégâts de zone, risque pour attaquant et défenseur (SPEC §5) */
@@ -179,6 +216,9 @@
         b.life -= dt;
         if (hit || b.life <= 0 || b.x < 0 || b.y < 0 || b.x > SG.CONFIG.MAP_W || b.y > SG.CONFIG.MAP_H) this.bullets.splice(i, 1);
       }
+
+      /* rays de laser : effet éphémère */
+      for (let i = this.beams.length - 1; i >= 0; i--) { const b = this.beams[i]; b.t -= dt; if (b.t <= 0) this.beams.splice(i, 1); }
 
       /* particules */
       for (let i = this.particles.length - 1; i >= 0; i--) {

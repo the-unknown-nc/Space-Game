@@ -55,10 +55,22 @@
       ctx.fillStyle = '#FFE08A';
       for (const b of world.bullets) ctx.fillRect(b.x - bs / 2, b.y - bs / 2, bs, bs);
 
-      /* vaisseaux : LOD automatique — en dézoomé, 1 rectangle/vaisseau au lieu de tous les modules */
+      /* rays de laser : trait lumineux qui s'estompe (~0,1 s) */
+      for (const b of world.beams || []) {
+        const a = Math.max(0, b.t / b.max);
+        ctx.globalAlpha = a * 0.45; ctx.strokeStyle = '#FF6B5A'; ctx.lineWidth = Math.max(2, 5 / z);
+        ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+        ctx.globalAlpha = a; ctx.lineWidth = Math.max(1, 1.6 / z);
+        ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      /* vaisseaux : LOD automatique — en dézoomé, 1 rectangle/vaisseau au lieu de tous les modules.
+         try/catch par vaisseau : un vaisseau fautif est sauté, JAMAIS tout l'écran (anti "canvas vide"). */
       for (const s of world.ships) {
         if (s.x < vx0 - 120 || s.x > vx1 + 120 || s.y < vy0 - 120 || s.y > vy1 + 120) continue;
-        if (z < 1.2) this.drawShipFar(ctx, s, world, z); else this.drawShip(ctx, s, world);
+        try { if (z < 1.2) this.drawShipFar(ctx, s, world, z); else this.drawShip(ctx, s, world); }
+        catch (e) { /* vaisseau ignoré cette frame */ }
       }
 
       /* particules */
@@ -143,7 +155,7 @@
         ctx.fillStyle = s.dead ? '#55585E' : CATS[d.cat].color;
         ctx.fillRect(px, py, d.size[0], d.size[1]);
         if (m.hp < d.hp * 0.55 && !s.dead) { ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(px, py, d.size[0], d.size[1]); }
-        if (d.cat === 'core' && !s.dead) { // lueur du moteur
+        if ((d.cat === 'core' || d.cat === 'engine') && !s.dead) { // lueur du cœur / des moteurs
           const g = 0.5 + 0.5 * Math.sin(world.time * 6 + s.id);
           ctx.fillStyle = `rgba(255,220,140,${0.35 + 0.3 * g})`;
           ctx.fillRect(px + 0.5, py + 0.5, d.size[0] - 1, d.size[1] - 1);
@@ -182,12 +194,12 @@
       if (s.dead && Math.random() < 0.25) world.spawnParticles(s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10, 1, '#333');
     },
 
-    /* flamme de réacteur : derrière chaque cœur, longueur oscillante */
+    /* flamme de réacteur : derrière chaque MOTEUR posé (et le cœur), longueur oscillante */
     drawFlame(ctx, s, world) {
       const len = 2.2 + 1.4 * Math.sin(world.time * 28 + s.id * 3) + Math.random() * 1.2;
       for (const m of s.mods) {
         const d = m.def;
-        if (d.cat !== 'core') continue;
+        if (d.cat !== 'engine' && d.cat !== 'core') continue;
         const px = m.gx - s.W / 2, py = m.gy - s.H / 2;
         ctx.fillStyle = 'rgba(255,140,50,0.85)';
         ctx.fillRect(px - len, py + d.size[1] * 0.2, len, d.size[1] * 0.6);

@@ -10,11 +10,10 @@
 <canvas id="minimap" width="176" height="176"></canvas>
 <button id="gear" title="Paramètres et aide (H)">⚙</button>
 
-<!-- HUD minimal : essence, conso fuel, énergie (demande joueur — rien d'autre) -->
+<!-- HUD minimal : essence, conso fuel, vitesse (rien d'autre) -->
 <div id="hud">
   <div id="h-fuel">⛽ —</div>
   <div id="h-burn">conso —</div>
-  <div id="h-w">⚡ —</div>
   <div id="h-speed"></div>
   <div id="h-dock"></div>
 </div>
@@ -28,10 +27,11 @@
   <div class="w-filters">
     <select id="w-cat">
       <option value="all">Toutes catégories</option>
-      <option value="core">Cœurs/Moteurs</option><option value="tank">Réservoirs</option>
+      <option value="core">Cœurs</option><option value="engine">Moteurs</option>
+      <option value="tank">Réservoirs</option>
       <option value="shield">Boucliers</option><option value="gun">Guns</option>
       <option value="armor">Protections</option><option value="radar">Radars</option>
-      <option value="jammer">Brouilleurs</option><option value="energy">Énergie</option>
+      <option value="jammer">Brouilleurs</option>
       <option value="siphon">Siphons</option><option value="hull">Coque</option>
     </select>
     <select id="w-prec">
@@ -50,7 +50,7 @@
     <div class="w-right">
       <div id="plist"></div>
       <div class="w-actions">
-        <button id="w-preset">Vaisseau de départ (10 $)</button>
+        <button id="w-preset">Vaisseau de départ</button>
         <button id="w-save">Sauver build</button>
         <select id="w-load"><option value="">— charger un build —</option></select>
         <button id="w-launch" class="primary">▶ LANCER</button>
@@ -92,8 +92,9 @@
     <li><b>F</b> (maintenir) : siphonner le fuel d'une épave ou d'une coque percée</li>
     <li><b>B</b> workshop (amarré) : construire, sauvegarder des builds · <b>M</b> marché (amarré) : fuel</li>
     <li><b>X</b> : couper/activer le brouilleur · <b>Tab</b> : mini-map locale/globale · <b>molette / +/-</b> : zoom</li>
-    <li>Le <b>cœur est le moteur</b> : il brûle le fuel et pousse le vaisseau. Pas de batterie, pas de moteur séparé.</li>
-    <li>Boucliers : bloquent le passage, se détruisent sous les tirs. Perce la coque pour atteindre les réservoirs.</li>
+    <li>Le <b>cœur</b> alimente le vaisseau en brûlant le fuel ; la <b>poussée vient des moteurs</b> (catégorie Moteurs) — équilibre-les de part et d'autre, sinon le vaisseau pivote (Newton).</li>
+    <li><b>Canons</b> : projectiles (in-sight ou prédictif) et <b>lasers</b> (rayon instantané). Pas d'énergie : le fuel est la seule ressource.</li>
+    <li>Boucliers : zone bleue INFRANCHISSABLE (ils te repoussent), les tirs ENTRANTS la cassent, les tirs SORTANTS passent. Perce la coque pour atteindre les réservoirs.</li>
     <li>Réservoir touché = explosion (toi ET lui). Sans cœur, l'épave reste 10 min pillable.</li>
     <li>Mini-map : gris clair = très visible (beaucoup de cœurs) · gris foncé = discret (brouilleur).</li>
     <li>Aucun objectif : commerce, pillage, combat — le monde vit sans toi (120 IA).</li>
